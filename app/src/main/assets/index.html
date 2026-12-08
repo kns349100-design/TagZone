@@ -10,6 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    input { user-select: text !important; }
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       background-color: #060709;
@@ -23,7 +24,6 @@
     }
     .mono { font-family: 'JetBrains Mono', monospace; }
 
-    /* Native Android Full-Screen Mode (hides desktop simulator shell) */
     body.native-apk header,
     body.native-apk aside,
     body.native-apk #barrelBanner,
@@ -394,6 +394,16 @@
       'CUSTOM RULES': 'CUSTOM'
     };
 
+    const ENUM_TO_MODE = {
+      'DUEL_1V1': '1v1 DUEL',
+      'SQUAD_2V2': '2v2 SQUAD',
+      'ELIMINATION': 'TEAM ELIMINATION',
+      'DEATHMATCH': 'DEATHMATCH (20)',
+      'BATTLE_ROYALE': 'BATTLE ROYALE',
+      'CUSTOM': 'CUSTOM RULES',
+      'TRAINING': 'TRAINING'
+    };
+
     const ABILITY_TO_ENUM = {
       'Medic Aura': 'MEDIC_AURA',
       'Kinetic Shield': 'KINETIC_SHIELD',
@@ -423,7 +433,6 @@
         state.pitch = t.pitch || 0;
         state.adsActive = !!t.ads;
 
-        // Auto tilt switching during active match (Flat ~0° <-> Upright >45°)
         if (state.matchActive && (state.page === 9 || state.page === 10)) {
           if (state.pitch > 45 && state.page === 9) {
             goPage(10);
@@ -469,6 +478,9 @@
       try {
         const sync = JSON.parse(jsonStr);
         state.roomCode = sync.roomCode || state.roomCode;
+        if (sync.config?.mode && ENUM_TO_MODE[sync.config.mode]) {
+          state.selectedMode = ENUM_TO_MODE[sync.config.mode];
+        }
         state.zoneRadius = Math.round(sync.config?.initialZoneRadiusM || state.zoneRadius);
         state.lootOn = sync.config?.lootEnabled ?? state.lootOn;
         state.startHp = sync.config?.startingHp || state.startHp;
@@ -503,7 +515,6 @@
           state.ability = ENUM_TO_ABILITY[me.ability] || state.ability;
           state.reloading = (me.reloadingUntilMs || 0) > Date.now();
 
-          // Convert real GPS lat/lng of other players to relative (x, y) meters for Radar Canvas
           if (me.lat !== 0 && me.lng !== 0) {
             const R = 6371000;
             const dLatRad = Math.PI / 180;
@@ -544,7 +555,10 @@
           }
         }
 
-        if (sync.phase === 'COUNTDOWN' && state.page !== 8) {
+        if (sync.phase === 'LOBBY' && state.page === 5) {
+          state.joinStatusText = 'CONNECTED!';
+          goPage(7);
+        } else if (sync.phase === 'COUNTDOWN' && state.page !== 8) {
           goPage(8);
         } else if (sync.phase === 'IN_MATCH') {
           state.matchActive = true;
@@ -560,6 +574,34 @@
       } catch (e) {}
     };
 
+    // Poll native join status while on Join page
+    setInterval(() => {
+      if (!IS_NATIVE || state.page !== 5) return;
+      try {
+        const st = window.TagZoneNative.getJoinStatus();
+        if (!st) return;
+        if (st.startsWith('SEARCHING:')) {
+          const msg = st.replace('SEARCHING:', '');
+          if (state.joinStatusText !== msg) {
+            state.joinStatusText = msg;
+            state.joinStatusError = false;
+            renderCurrentPage();
+          }
+        } else if (st.startsWith('ERROR:')) {
+          const msg = st.replace('ERROR:', '');
+          if (state.joinStatusText !== msg) {
+            state.joinStatusText = msg;
+            state.joinStatusError = true;
+            renderCurrentPage();
+          }
+        } else if (st.startsWith('CONNECTED:')) {
+          state.joinStatusText = 'Connected! Entering Lobby...';
+          state.joinStatusError = false;
+          goPage(7);
+        }
+      } catch (e) {}
+    }, 300);
+
     // =========================================================================
     // 1. DATA MODELS & APPLICATION STATE
     // =========================================================================
@@ -567,10 +609,10 @@
       { num: 1,  title: 'Safety Notice',       caption: 'First-run outdoor safety gate before entering arena.' },
       { num: 2,  title: 'Home Hub',            caption: 'Operator LVL 4 badge & 4 spacious navigation pills.' },
       { num: 3,  title: 'Select Game Mode',    caption: 'Clean cards for 1v1, 2v2, Elimination, DM, BR & Custom.' },
-      { num: 4,  title: 'Custom & Arena Setup',caption: 'Hit difficulty, safe zone radius, loot & starting HP.' },
-      { num: 5,  title: 'Join Friends',        caption: '4-digit auto-join boxes, QR & hotspot rooms.' },
+      { num: 4,  title: 'Custom & Arena Setup',caption: 'Custom room code, hit difficulty, safe zone & HP.' },
+      { num: 5,  title: 'Join Friends',        caption: 'Enter Room Code / Custom Code — zero IP required.' },
       { num: 6,  title: 'Compass Calibration', caption: 'Figure-8 tilt animation with live compass degrees.' },
-      { num: 7,  title: 'Match Lobby',         caption: 'Room code, tap-to-swap Alpha vs Bravo teams & GPS dots.' },
+      { num: 7,  title: 'Match Lobby',         caption: 'Exact 1v1 (2-slot) or Squad lobby with live sync.' },
       { num: 8,  title: 'Countdown (3-2-1-GO)',caption: 'Bold sync timer with TV-remote posture reminder.' },
       { num: 9,  title: 'Remote Gun Mode',     caption: 'Flat hold (~0°): 75% dimmed OLED, giant trigger & HP.' },
       { num: 10, title: 'Tactical Radar HUD',  caption: 'Upright (>45°): Live GPS radar, bullet travel & ADS.' },
@@ -610,17 +652,17 @@
       zoneRadius: 120,
       lootOn: true,
       startHp: 100,
-      joinCode: ['', '', '', ''],
+      customCodeInput: '',
+      joinCodeInput: '',
+      joinStatusText: '',
+      joinStatusError: false,
       showIpInput: false,
-      hostIp: '192.168.43.1',
+      hostIp: '',
       roomCode: '4829',
       lobbyToast: null,
       killFeed: [],
       players: [
-        { id: 'p1', name: 'Kamlesh', team: 'ALPHA', acc: '3m', self: true, kills: 3, damageDealt: 340 },
-        { id: 'p2', name: 'Aryan',   team: 'ALPHA', acc: '5m', self: false, kills: 2, damageDealt: 210 },
-        { id: 'p3', name: 'Rohan',   team: 'BRAVO', acc: '4m', self: false, kills: 1, damageDealt: 155 },
-        { id: 'p4', name: 'Vikram',  team: 'BRAVO', acc: '7m', self: false, kills: 0, damageDealt: 80 }
+        { id: 'p1', name: 'Kamlesh', team: 'ALPHA', acc: '3m', self: true, kills: 0, damageDealt: 0 }
       ],
       countdownVal: 3,
       weapon: 'AK-47',
@@ -642,9 +684,7 @@
     };
 
     const radarTargets = [
-      { id: 'r1', name: 'Rohan',  team: 'BRAVO', x: 8,   y: 22, vx: 0.9,  vy: 0.2,  hp: 100, acc: 3.5 },
-      { id: 'r2', name: 'Vikram', team: 'BRAVO', x: -18, y: 15, vx: -0.5, vy: -0.7, hp: 80,  acc: 4.5 },
-      { id: 'a1', name: 'Aryan',  team: 'ALPHA', x: -11, y: -9, vx: 0.3,  vy: 0.4,  hp: 90,  acc: 3.0 }
+      { id: 'r1', name: 'Rohan',  team: 'BRAVO', x: 8,   y: 22, vx: 0.9,  vy: 0.2,  hp: 100, acc: 3.5 }
     ];
 
     const radarLoot = [
@@ -811,10 +851,10 @@
                   <span>→</span>
                 </button>
 
-                <button ${isLive ? `onclick="playTone(540,'sine',0.06); goPage(5)"` : ''}
+                <button ${isLive ? `onclick="state.joinStatusText=''; state.joinStatusError=false; playTone(540,'sine',0.06); goPage(5)"` : ''}
                   class="w-full py-3.5 px-5 rounded-full card-surface hover:border-white/20 text-[#38BDF8] font-bold text-xs tracking-wider flex items-center justify-between transition">
                   <span>JOIN FRIENDS</span>
-                  <span class="mono text-[10px] text-slate-400">CODE / QR</span>
+                  <span class="mono text-[10px] text-slate-400">CUSTOM CODE</span>
                 </button>
 
                 <button ${isLive ? `onclick="onStartTrainingClicked()"` : ''}
@@ -839,7 +879,7 @@
 
         case 3:
           const modes = [
-            { id: '1v1 DUEL',         sub: '2 Players • First to 5' },
+            { id: '1v1 DUEL',         sub: '2 Players • 1 Alpha vs 1 Bravo' },
             { id: '2v2 SQUAD',        sub: '4 Players • Tactical Duo' },
             { id: 'TEAM ELIMINATION', sub: 'Last squad standing' },
             { id: 'DEATHMATCH (20)',  sub: '20 Kills • 5s Respawn' },
@@ -881,6 +921,16 @@
               </div>
 
               <div class="space-y-3 my-auto">
+                <div class="card-surface rounded-2xl p-3.5 space-y-2 border border-[#FF9F1C]/35">
+                  <div class="flex justify-between mono text-[10px]">
+                    <span class="text-[#FF9F1C] font-bold">CUSTOM ROOM CODE (OPTIONAL)</span>
+                    <span class="text-slate-400">4–6 CHARS</span>
+                  </div>
+                  <input type="text" maxlength="6" value="${state.customCodeInput}" placeholder="e.g. 7777 or KING (Auto: ${state.roomCode})"
+                    ${isLive ? `oninput="state.customCodeInput=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')"` : ''}
+                    class="w-full px-3.5 py-2.5 rounded-xl bg-[#0A0C0F] border border-white/15 focus:border-[#FF9F1C] mono text-sm font-extrabold tracking-widest text-white uppercase outline-none" />
+                </div>
+
                 <div class="card-surface rounded-2xl p-3.5 space-y-2">
                   <div class="flex justify-between mono text-[10px]">
                     <span class="text-slate-400">HIT RADIUS PRESET</span>
@@ -908,20 +958,20 @@
 
                 <div class="grid grid-cols-2 gap-2.5">
                   <button ${isLive ? `onclick="state.lootOn=!state.lootOn; pushNativeConfig(); playTone(600,'sine',0.04); renderCurrentPage()"` : ''}
-                    class="card-surface rounded-2xl p-3.5 text-left space-y-1">
+                    class="card-surface rounded-2xl p-3 text-left space-y-1">
                     <div class="mono text-[10px] text-slate-400">LOOT CRATES</div>
-                    <div class="text-xs font-extrabold ${state.lootOn ? 'text-[#10B981]' : 'text-slate-500'}">${state.lootOn ? 'ENABLED (12)' : 'OFF'}</div>
+                    <div class="text-xs font-extrabold ${state.lootOn ? 'text-[#10B981]' : 'text-slate-500'}">${state.lootOn ? 'ENABLED' : 'OFF'}</div>
                   </button>
 
                   <button ${isLive ? `onclick="state.startHp = state.startHp===100 ? 150 : 100; state.hp=state.startHp; pushNativeConfig(); playTone(600,'sine',0.04); renderCurrentPage()"` : ''}
-                    class="card-surface rounded-2xl p-3.5 text-left space-y-1">
+                    class="card-surface rounded-2xl p-3 text-left space-y-1">
                     <div class="mono text-[10px] text-slate-400">STARTING HP</div>
-                    <div class="text-xs font-extrabold text-white">${state.startHp} HP + 50 ARM</div>
+                    <div class="text-xs font-extrabold text-white">${state.startHp} HP</div>
                   </button>
                 </div>
               </div>
 
-              <button ${isLive ? `onclick="pushNativeConfig(); playTone(680,'sine',0.08); goPage(6)"` : ''}
+              <button ${isLive ? `onclick="onCreateRoomWithCustomCode()"` : ''}
                 class="w-full py-4 rounded-2xl bg-[#FF9F1C] hover:bg-[#FF9F1C]/90 text-[#0A0C0F] font-extrabold text-xs tracking-widest uppercase transition">
                 CREATE ROOM →
               </button>
@@ -933,54 +983,49 @@
             <div class="w-full h-full p-5 flex flex-col justify-between">
               <div class="flex items-center justify-between">
                 <button ${isLive ? `onclick="goPage(2)"` : ''} class="mono text-xs text-slate-400 hover:text-white">← Home</button>
-                <span class="mono text-[11px] font-bold text-[#38BDF8]">JOIN FRIENDS</span>
+                <span class="mono text-[11px] font-bold text-[#38BDF8]">JOIN BY CODE</span>
                 <span class="w-8"></span>
               </div>
 
-              <div class="space-y-3.5 my-auto">
-                <div class="card-surface rounded-3xl p-4 space-y-3">
+              <div class="space-y-4 my-auto">
+                <div class="card-surface rounded-3xl p-5 space-y-3.5 border border-[#38BDF8]/30">
                   <div class="flex justify-between mono text-[10px]">
-                    <span class="text-slate-400">ENTER 4-DIGIT CODE</span>
-                    <span class="text-[#10B981]">AUTO-JOINS</span>
+                    <span class="text-slate-300 font-bold">ROOM OR CUSTOM CODE</span>
+                    <span class="text-[#10B981]">NO IP NEEDED</span>
                   </div>
-                  <div class="grid grid-cols-4 gap-2.5">
-                    ${state.joinCode.map((digit, i) => `
-                      <input id="joinDigit_${i}" type="tel" maxlength="1" value="${digit}" placeholder="${i===3 ? '9' : ''}"
-                        ${isLive ? `oninput="handleJoinDigit(${i}, this.value)"` : ''}
-                        class="h-14 rounded-2xl bg-[#0A0C0F] border ${i===3 ? 'border-[#38BDF8]' : 'border-white/10'} text-center mono text-xl font-extrabold text-white outline-none focus:border-[#FF9F1C]" />
-                    `).join('')}
-                  </div>
-                </div>
 
-                <div class="card-surface rounded-3xl p-4 space-y-2.5">
-                  <div class="flex justify-between mono text-[10px]">
-                    <span class="text-slate-400">HOTSPOT GATEWAY</span>
-                    <span class="text-[#10B981]">● WI-FI DIRECT</span>
-                  </div>
-                  <div class="p-3 rounded-2xl bg-[#0A0C0F] hairline flex items-center justify-between">
-                    <div>
-                      <div class="text-xs font-bold text-white">Host IP: <span class="mono text-[#FF9F1C]">${state.hostIp}</span></div>
-                      <div class="mono text-[10px] text-slate-400">Enter host's 4-digit room code above</div>
+                  <input id="customJoinCodeInput" type="text" maxlength="6" value="${state.joinCodeInput}" placeholder="ENTER CODE"
+                    ${isLive ? `oninput="state.joinCodeInput=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')"` : ''}
+                    class="w-full h-16 rounded-2xl bg-[#0A0C0F] border-2 border-[#38BDF8] text-center mono text-2xl font-extrabold tracking-[0.28em] text-white uppercase outline-none focus:border-[#FF9F1C]" />
+
+                  <button ${isLive ? `onclick="connectWithCurrentCode()"` : ''}
+                    class="w-full py-3.5 rounded-2xl bg-[#10B981] hover:bg-[#10B981]/90 text-[#0A0C0F] font-extrabold text-xs tracking-widest uppercase transition shadow-lg shadow-[#10B981]/20">
+                    CONNECT TO MATCH →
+                  </button>
+
+                  ${state.joinStatusText ? `
+                    <div class="p-2.5 rounded-xl bg-[#0A0C0F] hairline text-center mono text-[10px] font-bold ${state.joinStatusError ? 'text-[#F43F5E]' : 'text-[#38BDF8]'}">
+                      ${state.joinStatusText}
                     </div>
-                  </div>
+                  ` : ''}
                 </div>
 
                 <div class="card-surface rounded-2xl p-3">
                   <button ${isLive ? `onclick="state.showIpInput=!state.showIpInput; renderCurrentPage()"` : ''}
                     class="w-full flex items-center justify-between mono text-[10px] text-slate-400">
-                    <span>CHANGE HOST IP</span>
+                    <span>MANUAL HOST IP (OPTIONAL)</span>
                     <span>${state.showIpInput ? '▲' : '▼'}</span>
                   </button>
                   ${state.showIpInput ? `
                     <div class="flex gap-2 mt-2.5">
-                      <input type="text" value="${state.hostIp}" oninput="state.hostIp=this.value" class="flex-1 px-3 py-2 rounded-xl bg-[#0A0C0F] hairline mono text-xs text-white outline-none" />
+                      <input type="text" value="${state.hostIp}" placeholder="e.g. 192.168.43.1" oninput="state.hostIp=this.value" class="flex-1 px-3 py-2 rounded-xl bg-[#0A0C0F] hairline mono text-xs text-white outline-none" />
                       <button ${isLive ? `onclick="connectWithCurrentCode()"` : ''} class="px-3.5 py-2 rounded-xl bg-[#38BDF8] text-[#0A0C0F] mono text-[10px] font-extrabold">JOIN</button>
                     </div>
                   ` : ''}
                 </div>
               </div>
 
-              <div class="mono text-center text-[10px] text-slate-500">CONNECT TO HOST WI-FI HOTSPOT</div>
+              <div class="mono text-center text-[10px] text-slate-400">AUTO-DISCOVERS HOST ON SAME WI-FI / HOTSPOT</div>
             </div>
           `;
 
@@ -1019,6 +1064,7 @@
           `;
 
         case 7:
+          const is1v1 = state.selectedMode === '1v1 DUEL';
           const alphaPlayers = state.players.filter(p => p.team === 'ALPHA');
           const bravoPlayers = state.players.filter(p => p.team === 'BRAVO');
           const validTeams = alphaPlayers.length > 0 && bravoPlayers.length > 0;
@@ -1026,8 +1072,8 @@
             <div class="w-full h-full p-5 flex flex-col justify-between">
               <div class="card-surface rounded-2xl p-3 flex items-center justify-between">
                 <div>
-                  <div class="mono text-[9px] text-slate-400">ROOM CODE • IP ${state.localIp}</div>
-                  <div class="mono text-base font-extrabold text-[#FF9F1C] tracking-widest">${state.roomCode}</div>
+                  <div class="mono text-[9px] text-slate-400">${state.selectedMode} • CODE</div>
+                  <div class="mono text-lg font-extrabold text-[#FF9F1C] tracking-widest">${state.roomCode}</div>
                 </div>
                 <button ${isLive ? `onclick="playTone(760,'sine',0.06); state.lobbyToast='COPIED'; renderCurrentPage(); setTimeout(()=>{state.lobbyToast=null; renderCurrentPage();},1500)"` : ''}
                   class="px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] mono text-[10px] font-bold text-white">
@@ -1035,40 +1081,65 @@
                 </button>
               </div>
 
-              <div class="my-auto space-y-2.5">
-                <div class="mono text-center text-[10px] text-slate-400">TAP ANY PLAYER TO SWAP TEAM</div>
-                <div class="grid grid-cols-2 gap-2.5">
-                  <div class="card-surface rounded-2xl p-3 space-y-2 border-t-2 border-t-[#38BDF8]">
-                    <div class="mono text-[10px] font-extrabold text-[#38BDF8]">ALPHA (${alphaPlayers.length})</div>
-                    <div class="space-y-1.5">
-                      ${alphaPlayers.map(p => `
-                        <button ${isLive ? `onclick="swapPlayerTeam('${p.id || p.name}')"` : ''}
-                          class="w-full p-2.5 rounded-xl bg-[#0A0C0F] hairline text-left flex items-center justify-between hover:border-white/20 transition">
-                          <span class="text-xs font-bold text-white truncate">${p.name}</span>
-                          <span class="mono text-[9px] text-[#10B981]">● ${p.acc}</span>
-                        </button>
-                      `).join('')}
-                    </div>
-                  </div>
-
-                  <div class="card-surface rounded-2xl p-3 space-y-2 border-t-2 border-t-[#F43F5E]">
-                    <div class="mono text-[10px] font-extrabold text-[#F43F5E]">BRAVO (${bravoPlayers.length})</div>
-                    <div class="space-y-1.5">
-                      ${bravoPlayers.map(p => `
-                        <button ${isLive ? `onclick="swapPlayerTeam('${p.id || p.name}')"` : ''}
-                          class="w-full p-2.5 rounded-xl bg-[#0A0C0F] hairline text-left flex items-center justify-between hover:border-white/20 transition">
-                          <span class="text-xs font-bold text-white truncate">${p.name}</span>
-                          <span class="mono text-[9px] text-[#10B981]">● ${p.acc}</span>
-                        </button>
-                      `).join('')}
-                    </div>
-                  </div>
+              <div class="my-auto space-y-3">
+                <div class="mono text-center text-[10px] text-slate-400">
+                  ${is1v1 ? '1v1 DUEL (2 PLAYERS ONLY)' : 'TAP ANY PLAYER TO SWAP TEAM'}
                 </div>
+
+                ${is1v1 ? `
+                  <div class="space-y-2.5">
+                    <div class="card-surface rounded-2xl p-3.5 border-l-4 border-l-[#38BDF8] flex items-center justify-between">
+                      <div>
+                        <div class="mono text-[9px] font-extrabold text-[#38BDF8]">PLAYER 1 • ALPHA</div>
+                        <div class="text-sm font-extrabold text-white mt-0.5">${alphaPlayers[0] ? alphaPlayers[0].name : 'Waiting...'}</div>
+                      </div>
+                      <span class="mono text-[10px] text-[#10B981]">● ${alphaPlayers[0] ? alphaPlayers[0].acc : '--'}</span>
+                    </div>
+
+                    <div class="text-center mono text-xs font-extrabold text-[#FF9F1C]">VS</div>
+
+                    <div class="card-surface rounded-2xl p-3.5 border-l-4 border-l-[#F43F5E] flex items-center justify-between">
+                      <div>
+                        <div class="mono text-[9px] font-extrabold text-[#F43F5E]">PLAYER 2 • BRAVO</div>
+                        <div class="text-sm font-extrabold ${bravoPlayers[0] ? 'text-white' : 'text-slate-500'} mt-0.5">${bravoPlayers[0] ? bravoPlayers[0].name : 'Waiting for friend...'}</div>
+                      </div>
+                      <span class="mono text-[10px] ${bravoPlayers[0] ? 'text-[#10B981]' : 'text-slate-500'}">${bravoPlayers[0] ? '● ' + bravoPlayers[0].acc : 'OPEN'}</span>
+                    </div>
+                  </div>
+                ` : `
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <div class="card-surface rounded-2xl p-3 space-y-2 border-t-2 border-t-[#38BDF8]">
+                      <div class="mono text-[10px] font-extrabold text-[#38BDF8]">ALPHA (${alphaPlayers.length})</div>
+                      <div class="space-y-1.5">
+                        ${alphaPlayers.map(p => `
+                          <button ${isLive ? `onclick="swapPlayerTeam('${p.id || p.name}')"` : ''}
+                            class="w-full p-2.5 rounded-xl bg-[#0A0C0F] hairline text-left flex items-center justify-between hover:border-white/20 transition">
+                            <span class="text-xs font-bold text-white truncate">${p.name}</span>
+                            <span class="mono text-[9px] text-[#10B981]">● ${p.acc}</span>
+                          </button>
+                        `).join('')}
+                      </div>
+                    </div>
+
+                    <div class="card-surface rounded-2xl p-3 space-y-2 border-t-2 border-t-[#F43F5E]">
+                      <div class="mono text-[10px] font-extrabold text-[#F43F5E]">BRAVO (${bravoPlayers.length})</div>
+                      <div class="space-y-1.5">
+                        ${bravoPlayers.map(p => `
+                          <button ${isLive ? `onclick="swapPlayerTeam('${p.id || p.name}')"` : ''}
+                            class="w-full p-2.5 rounded-xl bg-[#0A0C0F] hairline text-left flex items-center justify-between hover:border-white/20 transition">
+                            <span class="text-xs font-bold text-white truncate">${p.name}</span>
+                            <span class="mono text-[9px] text-[#10B981]">● ${p.acc}</span>
+                          </button>
+                        `).join('')}
+                      </div>
+                    </div>
+                  </div>
+                `}
               </div>
 
               <button ${isLive && validTeams ? `onclick="startCountdownSequence()"` : ''}
-                class="w-full py-4 rounded-2xl ${validTeams ? 'bg-[#10B981] hover:bg-[#10B981]/90 text-[#0A0C0F]' : 'bg-slate-800 text-slate-500 cursor-not-allowed'} font-extrabold text-xs tracking-widest uppercase transition">
-                ${validTeams ? 'START MATCH →' : 'NEED BOTH TEAMS'}
+                class="w-full py-4 rounded-2xl ${validTeams ? 'bg-[#10B981] hover:bg-[#10B981]/90 text-[#0A0C0F]' : 'bg-slate-800 text-slate-400 cursor-not-allowed'} font-extrabold text-xs tracking-widest uppercase transition">
+                ${validTeams ? 'START MATCH →' : 'WAITING FOR OPPONENT...'}
               </button>
             </div>
           `;
@@ -1305,7 +1376,7 @@
 
         case 13:
           const mates = state.players.filter(p => !p.self && p.status !== 'DEAD');
-          const curMate = mates.length > 0 ? mates[state.spectateIndex % mates.length] : { name: 'ARYAN', team: 'ALPHA', hp: 85, armor: 40 };
+          const curMate = mates.length > 0 ? mates[state.spectateIndex % mates.length] : { name: 'OPPONENT', team: 'BRAVO', hp: 85, armor: 40 };
           return `
             <div class="w-full h-full p-5 flex flex-col justify-between">
               <div class="card-surface rounded-2xl px-4 py-2.5 flex items-center justify-between mono text-[10px]">
@@ -1621,7 +1692,7 @@
     }
 
     // =========================================================================
-    // 6. CONNECTED ACTIONS (NATIVE KOTLIN + SIMULATOR FALLBACK)
+    // 6. CONNECTED ACTIONS (CUSTOM CODE + ZERO-IP AUTO-CONNECT)
     // =========================================================================
     function onHostMatchClicked() {
       playTone(540, 'sine', 0.06);
@@ -1634,6 +1705,25 @@
         } catch (e) {}
       }
       goPage(3);
+    }
+
+    function onCreateRoomWithCustomCode() {
+      playTone(680, 'sine', 0.08);
+      const custom = (state.customCodeInput || '').trim().toUpperCase();
+      if (IS_NATIVE) {
+        try {
+          if (custom.length >= 4) {
+            const res = JSON.parse(window.TagZoneNative.hostMatchWithCustomCode(state.playerName, custom));
+            state.roomCode = res.roomCode;
+            state.localIp = res.hostIp;
+            state.selfPlayerId = res.playerId;
+          }
+          pushNativeConfig();
+        } catch (e) {}
+      } else if (custom.length >= 4) {
+        state.roomCode = custom;
+      }
+      goPage(6);
     }
 
     function onStartTrainingClicked() {
@@ -1654,17 +1744,29 @@
         state.difficulty,
         Number(state.zoneRadius),
         Boolean(state.lootOn),
-        Number(state.startHp)
+        Number(state.startHp),
+        String(state.customCodeInput || '')
       );
     }
 
     function connectWithCurrentCode() {
-      const code = state.joinCode.join('');
-      if (IS_NATIVE && code.length === 4) {
-        window.TagZoneNative.joinMatch(state.hostIp, code, state.playerName);
+      const code = (state.joinCodeInput || '').trim().toUpperCase();
+      if (code.length < 4) {
+        state.joinStatusText = 'Enter at least 4 characters';
+        state.joinStatusError = true;
+        renderCurrentPage();
+        return;
       }
-      speakCallout('Connected to room');
-      goPage(6);
+      playTone(660, 'sine', 0.07);
+      if (IS_NATIVE) {
+        state.joinStatusText = `Searching for room ${code}...`;
+        state.joinStatusError = false;
+        renderCurrentPage();
+        window.TagZoneNative.joinByCodeOnly(code, state.playerName, state.hostIp || '');
+      } else {
+        speakCallout('Connected to room');
+        goPage(6);
+      }
     }
 
     function updatePlayerName(val) {
@@ -1723,18 +1825,6 @@
       if (!vp) return;
       vp.innerHTML = renderPageHTML(state.page, true);
       if (state.page === 10) drawRadarCanvas();
-    }
-
-    function handleJoinDigit(idx, val) {
-      state.joinCode[idx] = val.slice(-1);
-      playTone(620 + idx * 40, 'sine', 0.05);
-      if (val && idx < 3) {
-        const nextInput = document.getElementById(`joinDigit_${idx + 1}`);
-        if (nextInput) nextInput.focus();
-      }
-      if (state.joinCode.every(d => d.length === 1)) {
-        connectWithCurrentCode();
-      }
     }
 
     function updateAzimuth(deg) {
