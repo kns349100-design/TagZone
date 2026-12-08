@@ -79,15 +79,17 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
-    // Ktor Server (host device) - Netty + WebSockets
+    // Ktor Server (host device) - CIO + Netty + WebSockets
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.netty)
+    implementation("io.ktor:ktor-server-cio:2.3.12")
     implementation(libs.ktor.server.websockets)
 
-    // Ktor Client (joining devices) - OkHttp + WebSockets
+    // Ktor & OkHttp Client (joining devices)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.ktor.client.websockets)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // Serialization & Coroutines
     implementation(libs.kotlinx.serialization.json)
@@ -97,6 +99,6 @@ dependencies {
     // Location
     implementation(libs.play.services.location)
 
-    // JVM unit tests (hit circle, falloff, zone, loot race ...)
+    // JVM unit tests
     testImplementation("junit:junit:4.13.2")
 }
