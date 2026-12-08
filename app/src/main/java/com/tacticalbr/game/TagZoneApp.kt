@@ -1,8 +1,6 @@
-package com.tagzone.game
 package com.tacticalbr.game
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.Sensor
@@ -14,11 +12,8 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.media.AudioManager
 import android.media.ToneGenerator
-import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -304,14 +299,12 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
     override fun onSensorChanged(event: SensorEvent) {
         if (event.sensor.type == Sensor.TYPE_ROTATION_VECTOR) {
             SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
-            // Remap so +Y top edge of portrait phone acts as the barrel forward vector
             SensorManager.remapCoordinateSystem(rotMatrix, SensorManager.AXIS_X, SensorManager.AXIS_Z, remappedMatrix)
             SensorManager.getOrientation(remappedMatrix, orientationAngles)
 
             var rawDeg = Math.toDegrees(orientationAngles[0].toDouble()).toFloat()
             if (rawDeg < 0f) rawDeg += 360f
 
-            // Circular exponential smoothing to eliminate compass jitter
             val diff = ((rawDeg - smoothedAzimuth + 540f) % 360f) - 180f
             smoothedAzimuth = (smoothedAzimuth + 0.28f * diff + 360f) % 360f
 
@@ -419,7 +412,6 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
                 val pkt = TagZoneJson.decodeFromString(NetPacket.serializer(), line)
                 if (pkt is NetPacket.JoinRequest) {
                     if (pkt.roomCode.equals(activeRoomCode, ignoreCase = true)) {
-                        // In 1v1 Duel, enforce max 2 players
                         if (currentConfig.mode == GameModeType.DUEL_1V1 &&
                             serverPlayers.size >= 2 &&
                             !serverPlayers.containsKey(pkt.playerId)
@@ -787,11 +779,6 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
         }
     }
 
-    /**
-     * Virtual Circle Ballistics:
-     * Har phone ke charo aur ek virtual hit circle hota hai (radius R).
-     * Agar shooter ka +Y barrel azimuth us circle ko intersect karta hai, 100% hit & damage!
-     */
     private fun evaluateVirtualCircleHit(
         shooter: PlayerState,
         target: PlayerState,
@@ -806,7 +793,6 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
         )
         val maxRange = if (ads) weapon.rangeM * 1.2 else weapon.rangeM
 
-        // Calculate relative vector (dx East, dy North) in meters
         val hasGps = shooter.lat != 0.0 && target.lat != 0.0
         val dx: Double
         val dy: Double
@@ -817,16 +803,13 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
             dx = (target.lng - shooter.lng) * dLatRad * rEarth * cosLat
             dy = (target.lat - shooter.lat) * dLatRad * rEarth
         } else {
-            // Indoor / close-range fallback: place opponent at 6m North so virtual circle test works cleanly
             dx = 0.0
             dy = 6.0
         }
 
         val dist = hypot(dx, dy)
-        // If two phones are held face-to-face within 4m (GPS drift zone), treat as point-blank 4m engagement
         val effectiveDist = if (dist < 4.0) 4.0 else dist
         val targetBearing = if (dist < 1.5) {
-            // Face-to-face indoor mode: opponent is opposite to target's own facing direction
             (target.azimuthDeg + 180f) % 360f
         } else {
             ((Math.toDegrees(atan2(dx, dy)) + 360.0) % 360.0).toFloat()
@@ -834,7 +817,6 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
 
         val angleErr = abs(((targetBearing - shotAzimuthDeg + 540f) % 360f) - 180f).toDouble()
 
-        // Point-blank wide cone (<= 8m allows ±30° cone) OR ray-vs-virtual-circle intersection
         if (effectiveDist <= 8.0 && angleErr <= 30.0) {
             return HitResult(
                 hit = true,
