@@ -1,4 +1,5 @@
 package com.tagzone.game
+package com.tacticalbr.game
 
 import android.Manifest
 import android.annotation.SuppressLint
