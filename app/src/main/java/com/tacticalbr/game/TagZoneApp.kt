@@ -9,6 +9,7 @@ import android.hardware.SensorManager
 import android.location.Location
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Looper
 import android.os.VibrationEffect
@@ -44,12 +45,16 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.NetworkInterface
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.*
 import kotlin.random.Random
 
@@ -169,11 +174,134 @@ data class ModeConfig(
     val startingHp: Int = 100,
     val startingArmor: Int = 50,
     val scoreLimit: Int = 20,
-    val startingWeaponId: String = "AK-47"
+    val startingWeaponId: String = "AK-47",
+    val customRoomCode: String = ""
 )
 
 // ============================================================================
-// 3. NETWORK PROTOCOL
+// 3. ZERO-IP LAN / HOTSPOT UDP DISCOVERY MANAGER
+// ============================================================================
+
+object RoomDiscoveryManager {
+    private const val DISCOVERY_PORT = 8899
+    private var broadcasterJob: Job? = null
+
+    fun getAllLocalIpv4s(): List<String> {
+        val list = mutableListOf<String>()
+        runCatching {
+            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching
+            for (intf in interfaces) {
+                if (!intf.isUp || intf.isLoopback) continue
+                for (addr in intf.inetAddresses) {
+                    if (!addr.isLoopbackAddress && addr is Inet4Address) {
+                        addr.hostAddress?.let { list.add(it) }
+                    }
+                }
+            }
+        }
+        return list.distinct()
+    }
+
+    fun getPrimaryLocalIp(): String {
+        val ips = getAllLocalIpv4s()
+        return ips.firstOrNull { it.startsWith("192.168.43.") }
+            ?: ips.firstOrNull { it.startsWith("192.168.") || it.startsWith("10.") || it.startsWith("172.") }
+            ?: "192.168.43.1"
+    }
+
+    fun startBroadcasting(scope: CoroutineScope, roomCodeProvider: () -> String, wsPort: Int = 8765) {
+        stopBroadcasting()
+        broadcasterJob = scope.launch(Dispatchers.IO) {
+            var socket: DatagramSocket? = null
+            try {
+                socket = DatagramSocket().apply { broadcast = true }
+                while (isActive) {
+                    val code = roomCodeProvider().trim().uppercase()
+                    if (code.isNotEmpty()) {
+                        val ips = getAllLocalIpv4s().ifEmpty { listOf("192.168.43.1") }
+                        val primaryIp = getPrimaryLocalIp()
+                        val payload = "TAGZONE_HOST|$code|$primaryIp|$wsPort".toByteArray(Charsets.UTF_8)
+                        val broadcastTargets = buildSet {
+                            add("255.255.255.255")
+                            add("192.168.43.255")
+                            add("192.168.137.255")
+                            ips.forEach { ip ->
+                                if (ip.contains(".")) add(ip.substringBeforeLast(".") + ".255")
+                            }
+                        }
+                        for (target in broadcastTargets) {
+                            runCatching {
+                                val pkt = DatagramPacket(
+                                    payload,
+                                    payload.size,
+                                    InetAddress.getByName(target),
+                                    DISCOVERY_PORT
+                                )
+                                socket.send(pkt)
+                            }
+                        }
+                    }
+                    delay(350L)
+                }
+            } catch (_: Exception) {
+            } finally {
+                socket?.close()
+            }
+        }
+    }
+
+    fun stopBroadcasting() {
+        broadcasterJob?.cancel()
+        broadcasterJob = null
+    }
+
+    suspend fun discoverHostIpByCode(context: Context, targetCode: String, timeoutMs: Long = 3500L): String? =
+        withContext(Dispatchers.IO) {
+            val cleanTarget = targetCode.trim().uppercase()
+            if (cleanTarget.isEmpty()) return@withContext null
+
+            val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            val lock = runCatching {
+                wifi?.createMulticastLock("tagzone_udp")?.apply {
+                    setReferenceCounted(true)
+                    acquire()
+                }
+            }.getOrNull()
+
+            var socket: DatagramSocket? = null
+            try {
+                socket = DatagramSocket(DISCOVERY_PORT).apply {
+                    reuseAddress = true
+                    soTimeout = 300
+                }
+                val buf = ByteArray(512)
+                val endAt = System.currentTimeMillis() + timeoutMs
+                while (System.currentTimeMillis() < endAt) {
+                    try {
+                        val packet = DatagramPacket(buf, buf.size)
+                        socket.receive(packet)
+                        val msg = String(packet.data, 0, packet.length, Charsets.UTF_8)
+                        val parts = msg.split("|")
+                        if (parts.size >= 4 && parts[0] == "TAGZONE_HOST") {
+                            val code = parts[1].trim().uppercase()
+                            if (code == cleanTarget) {
+                                return@withContext packet.address.hostAddress ?: parts[2]
+                            }
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                socket?.close()
+                runCatching { if (lock?.isHeld == true) lock.release() }
+            }
+            return@withContext null
+        }
+}
+
+// ============================================================================
+// 4. NETWORK PROTOCOL
 // ============================================================================
 
 val TagZoneJson = Json {
@@ -415,7 +543,7 @@ data class PlayerState(
 )
 
 // ============================================================================
-// 4. BALLISTICS, GEO-MATH, DEAD RECKONING & HIT-CIRCLE ENGINE
+// 5. BALLISTICS, GEO-MATH, DEAD RECKONING & HIT-CIRCLE ENGINE
 // ============================================================================
 
 object BallisticsMath {
@@ -531,7 +659,7 @@ object BallisticsMath {
 }
 
 // ============================================================================
-// 5. AUTHORITATIVE GAME SERVER (HOST ENGINE + KTOR WEBSOCKET)
+// 6. AUTHORITATIVE GAME SERVER (HOST ENGINE + KTOR WEBSOCKET + CUSTOM CODE)
 // ============================================================================
 
 class AuthoritativeGameServer(
@@ -542,6 +670,7 @@ class AuthoritativeGameServer(
     private var serverEngine: ApplicationEngine? = null
     private val sessions = ConcurrentHashMap<String, DefaultWebSocketServerSession>()
 
+    @Volatile
     private var roomCode: String = generateRoomCode()
     private var phase: MatchPhase = MatchPhase.LOBBY
     private var config: ModeConfig = ModeConfig()
@@ -556,49 +685,58 @@ class AuthoritativeGameServer(
 
     fun getRoomCode(): String = roomCode
 
-    fun startServer(port: Int = 8765) {
-        if (serverEngine != null) return
-        roomCode = generateRoomCode()
-        serverEngine = embeddedServer(CIO, port = port) {
-            install(WebSockets) {
-                pingPeriod = Duration.ofSeconds(10)
-                timeout = Duration.ofSeconds(30)
-                maxFrameSize = Long.MAX_VALUE
-            }
-            routing {
-                webSocket("/tagzone") {
-                    var boundPlayerId: String? = null
-                    try {
-                        for (frame in incoming) {
-                            if (frame is Frame.Text) {
-                                val text = frame.readText()
-                                val packet = runCatching {
-                                    TagZoneJson.decodeFromString(NetPacket.serializer(), text)
-                                }.getOrNull() ?: continue
+    fun startServer(port: Int = 8765, customCode: String = "") {
+        val cleanCustom = sanitizeCode(customCode)
+        if (cleanCustom.length in 4..6) {
+            roomCode = cleanCustom
+        } else if (serverEngine == null) {
+            roomCode = generateRoomCode()
+        }
 
-                                if (packet is NetPacket.JoinRoom) {
-                                    boundPlayerId = packet.playerId
-                                    sessions[packet.playerId] = this
+        if (serverEngine == null) {
+            serverEngine = embeddedServer(CIO, port = port) {
+                install(WebSockets) {
+                    pingPeriod = Duration.ofSeconds(10)
+                    timeout = Duration.ofSeconds(30)
+                    maxFrameSize = Long.MAX_VALUE
+                }
+                routing {
+                    webSocket("/tagzone") {
+                        var boundPlayerId: String? = null
+                        try {
+                            for (frame in incoming) {
+                                if (frame is Frame.Text) {
+                                    val text = frame.readText()
+                                    val packet = runCatching {
+                                        TagZoneJson.decodeFromString(NetPacket.serializer(), text)
+                                    }.getOrNull() ?: continue
+
+                                    if (packet is NetPacket.JoinRoom) {
+                                        boundPlayerId = packet.playerId
+                                        sessions[packet.playerId] = this
+                                    }
+                                    handleClientPacket(packet, this)
                                 }
-                                handleClientPacket(packet, this)
                             }
-                        }
-                    } catch (_: ClosedReceiveChannelException) {
-                    } finally {
-                        boundPlayerId?.let { pid ->
-                            sessions.remove(pid)
-                            onPlayerDisconnected(pid)
+                        } catch (_: ClosedReceiveChannelException) {
+                        } finally {
+                            boundPlayerId?.let { pid ->
+                                sessions.remove(pid)
+                                onPlayerDisconnected(pid)
+                            }
                         }
                     }
                 }
-            }
-        }.start(wait = false)
+            }.start(wait = false)
+            startAuthoritativeLoop()
+        }
 
-        startAuthoritativeLoop()
+        RoomDiscoveryManager.startBroadcasting(scope, { roomCode }, port)
         onHostLog("Host WebSocket server started on port $port | Room $roomCode")
     }
 
     fun stopServer() {
+        RoomDiscoveryManager.stopBroadcasting()
         tickJob?.cancel()
         countdownJob?.cancel()
         scope.launch {
@@ -612,37 +750,49 @@ class AuthoritativeGameServer(
     private suspend fun handleClientPacket(packet: NetPacket, sender: DefaultWebSocketServerSession?) {
         when (packet) {
             is NetPacket.JoinRoom -> {
+                var rejectReason: String? = null
                 stateMutex.withLock {
-                    if (packet.roomCode != roomCode) {
-                        sender?.sendPacket(NetPacket.JoinAck(accepted = false, reason = "Wrong room code"))
-                        return
-                    }
-                    val existing = players[packet.playerId]
-                    if (existing != null) {
-                        players[packet.playerId] = existing.copy(disconnectedAtMs = null, name = packet.name)
+                    val incomingCode = sanitizeCode(packet.roomCode)
+                    if (incomingCode != sanitizeCode(roomCode)) {
+                        rejectReason = "Wrong code ($incomingCode)"
+                    } else if (config.mode == GameModeType.DUEL_1V1 && !players.containsKey(packet.playerId) && players.size >= 2) {
+                        rejectReason = "1v1 Room is full (2/2)"
                     } else {
-                        val assignedTeam = when (config.mode) {
-                            GameModeType.BATTLE_ROYALE -> TeamId.SOLO
-                            else -> {
-                                val alphaCount = players.values.count { it.team == TeamId.ALPHA }
-                                val bravoCount = players.values.count { it.team == TeamId.BRAVO }
-                                if (alphaCount <= bravoCount) TeamId.ALPHA else TeamId.BRAVO
+                        val existing = players[packet.playerId]
+                        if (existing != null) {
+                            players[packet.playerId] = existing.copy(disconnectedAtMs = null, name = packet.name)
+                        } else {
+                            val assignedTeam = when (config.mode) {
+                                GameModeType.BATTLE_ROYALE -> TeamId.SOLO
+                                GameModeType.DUEL_1V1 -> {
+                                    val alphaCount = players.values.count { it.team == TeamId.ALPHA }
+                                    if (alphaCount == 0) TeamId.ALPHA else TeamId.BRAVO
+                                }
+                                else -> {
+                                    val alphaCount = players.values.count { it.team == TeamId.ALPHA }
+                                    val bravoCount = players.values.count { it.team == TeamId.BRAVO }
+                                    if (alphaCount <= bravoCount) TeamId.ALPHA else TeamId.BRAVO
+                                }
                             }
+                            val w = WeaponCatalog.get(config.startingWeaponId)
+                            players[packet.playerId] = PlayerState(
+                                id = packet.playerId,
+                                name = packet.name,
+                                team = assignedTeam,
+                                hp = config.startingHp,
+                                maxHp = config.startingHp,
+                                armor = config.startingArmor,
+                                weaponId = w.id,
+                                magAmmo = w.magSize,
+                                spareAmmo = w.magSize * w.spareMags,
+                                lastLocationMs = System.currentTimeMillis()
+                            )
                         }
-                        val w = WeaponCatalog.get(config.startingWeaponId)
-                        players[packet.playerId] = PlayerState(
-                            id = packet.playerId,
-                            name = packet.name,
-                            team = assignedTeam,
-                            hp = config.startingHp,
-                            maxHp = config.startingHp,
-                            armor = config.startingArmor,
-                            weaponId = w.id,
-                            magAmmo = w.magSize,
-                            spareAmmo = w.magSize * w.spareMags,
-                            lastLocationMs = System.currentTimeMillis()
-                        )
                     }
+                }
+                if (rejectReason != null) {
+                    sender?.sendPacket(NetPacket.JoinAck(accepted = false, reason = rejectReason!!))
+                    return
                 }
                 sender?.sendPacket(NetPacket.JoinAck(accepted = true, roomCode = roomCode, playerId = packet.playerId))
                 broadcastSnapshot()
@@ -652,7 +802,17 @@ class AuthoritativeGameServer(
                 stateMutex.withLock {
                     if (phase != MatchPhase.LOBBY) return
                     val target = players[packet.targetPlayerId] ?: return
-                    players[packet.targetPlayerId] = target.copy(team = packet.newTeam)
+                    if (config.mode == GameModeType.DUEL_1V1) {
+                        // In 1v1, swap both players cleanly so each side has 1 player
+                        val other = players.values.firstOrNull { it.id != target.id }
+                        players[target.id] = target.copy(team = packet.newTeam)
+                        if (other != null) {
+                            val opposite = if (packet.newTeam == TeamId.ALPHA) TeamId.BRAVO else TeamId.ALPHA
+                            players[other.id] = other.copy(team = opposite)
+                        }
+                    } else {
+                        players[packet.targetPlayerId] = target.copy(team = packet.newTeam)
+                    }
                 }
                 broadcastSnapshot()
             }
@@ -661,6 +821,10 @@ class AuthoritativeGameServer(
                 stateMutex.withLock {
                     if (phase != MatchPhase.LOBBY) return
                     config = packet.config
+                    val cleanCustom = sanitizeCode(config.customRoomCode)
+                    if (cleanCustom.length in 4..6) {
+                        roomCode = cleanCustom
+                    }
                     players.replaceAll { _, p ->
                         val w = WeaponCatalog.get(config.startingWeaponId)
                         p.copy(
@@ -949,7 +1113,7 @@ class AuthoritativeGameServer(
                 val knocked = newHp == 0
                 val nextStatus = when {
                     !knocked -> LifeStatus.ALIVE
-                    config.mode == GameModeType.DEATHMATCH || config.mode == GameModeType.TRAINING -> LifeStatus.DEAD
+                    config.mode == GameModeType.DEATHMATCH || config.mode == GameModeType.TRAINING || config.mode == GameModeType.DUEL_1V1 -> LifeStatus.DEAD
                     else -> LifeStatus.KNOCKED
                 }
 
@@ -1269,6 +1433,9 @@ class AuthoritativeGameServer(
         runCatching { send(Frame.Text(raw)) }
     }
 
+    private fun sanitizeCode(raw: String): String =
+        raw.trim().uppercase().filter { it.isLetterOrDigit() }.take(6)
+
     private fun generateRoomCode(): String = Random.nextInt(1000, 9999).toString()
 
     private data class ScheduledShot(
@@ -1286,7 +1453,7 @@ class AuthoritativeGameServer(
 }
 
 // ============================================================================
-// 6. OKHTTP CLIENT + DEVICE SENSORS (+Y TOP BARREL) + GPS + HAPTICS/AUDIO
+// 7. OKHTTP CLIENT (ZERO-IP AUTO-DISCOVERY) + SENSORS + GPS + HAPTICS/AUDIO
 // ============================================================================
 
 class TagZoneClientController(
@@ -1299,6 +1466,9 @@ class TagZoneClientController(
 
     private val _gameState = MutableStateFlow<NetPacket.GameStateSync?>(null)
     val gameState: StateFlow<NetPacket.GameStateSync?> = _gameState.asStateFlow()
+
+    private val _joinStatus = MutableStateFlow<String>("")
+    val joinStatus: StateFlow<String> = _joinStatus.asStateFlow()
 
     private val _lastHitResult = MutableStateFlow<HitResult?>(null)
     val lastHitResult: StateFlow<HitResult?> = _lastHitResult.asStateFlow()
@@ -1316,11 +1486,13 @@ class TagZoneClientController(
     val adsActive: StateFlow<Boolean> = _adsActive.asStateFlow()
 
     private val okHttp = OkHttpClient.Builder()
+        .connectTimeout(1800, TimeUnit.MILLISECONDS)
         .pingInterval(10, TimeUnit.SECONDS)
         .build()
 
     private var webSocket: WebSocket? = null
     private var localServer: AuthoritativeGameServer? = null
+    private var connectJob: Job? = null
 
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val fusedLocation: FusedLocationProviderClient = LocationServices.getFusedLocationProviderClient(context)
@@ -1336,25 +1508,147 @@ class TagZoneClientController(
 
     private val toneGen = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 85) }.getOrNull()
 
-    fun getLocalIpAddress(): String {
-        val interfaces = NetworkInterface.getNetworkInterfaces() ?: return "192.168.43.1"
-        for (intf in interfaces) {
-            for (addr in intf.inetAddresses) {
-                if (!addr.isLoopbackAddress && addr is Inet4Address) {
-                    return addr.hostAddress ?: "192.168.43.1"
-                }
-            }
-        }
-        return "192.168.43.1"
-    }
+    fun getLocalIpAddress(): String = RoomDiscoveryManager.getPrimaryLocalIp()
 
-    fun hostRoom(port: Int = 8765): String {
-        val srv = AuthoritativeGameServer(scope)
-        srv.startServer(port)
-        localServer = srv
+    fun hostRoom(port: Int = 8765, customCode: String = ""): String {
+        val srv = localServer ?: AuthoritativeGameServer(scope).also { localServer = it }
+        srv.startServer(port, customCode)
         val code = srv.getRoomCode()
         connectToHost("127.0.0.1", port, code)
         return code
+    }
+
+    /**
+     * Zero-IP Join: Automatically finds host via UDP beacon OR parallel subnet/hotspot gateway probe.
+     */
+    fun joinByCodeOnly(rawCode: String, fallbackHostIp: String = "", port: Int = 8765) {
+        val cleanCode = rawCode.trim().uppercase().filter { it.isLetterOrDigit() }
+        if (cleanCode.isEmpty()) {
+            _joinStatus.value = "ERROR:Enter valid room code"
+            return
+        }
+
+        connectJob?.cancel()
+        webSocket?.close(1000, "New join attempt")
+        _joinStatus.value = "SEARCHING:Finding room $cleanCode..."
+
+        connectJob = scope.launch(Dispatchers.IO) {
+            val connected = AtomicBoolean(false)
+
+            // Build candidate IPs: UDP beacon discovery + local subnet gateway + standard Android/Windows hotspot IPs
+            val udpJob = async {
+                RoomDiscoveryManager.discoverHostIpByCode(context, cleanCode, 2500L)
+            }
+
+            val myIps = RoomDiscoveryManager.getAllLocalIpv4s()
+            val candidateIps = buildSet {
+                if (fallbackHostIp.isNotBlank() && fallbackHostIp != "127.0.0.1") add(fallbackHostIp.trim())
+                myIps.forEach { ip ->
+                    if (ip.contains(".")) {
+                        val prefix = ip.substringBeforeLast(".")
+                        add("$prefix.1")
+                        // Also probe first 15 IPs on same Wi-Fi router subnet in case another phone hosted on router
+                        for (hostOctet in 2..15) {
+                            val cand = "$prefix.$hostOctet"
+                            if (cand != ip) add(cand)
+                        }
+                    }
+                }
+                add("192.168.43.1")   // Android Hotspot default
+                add("192.168.137.1")  // Windows Hotspot default
+                add("192.168.187.1")  // Samsung/MIUI Hotspot alt
+                add("192.168.1.1")
+                add("192.168.0.1")
+            }.toList()
+
+            // Launch parallel probes on known gateways immediately while UDP listens
+            val probeJobs = candidateIps.map { ip ->
+                launch {
+                    if (!connected.get()) {
+                        trySingleSocketConnect(ip, port, cleanCode, connected)
+                    }
+                }
+            }
+
+            val discoveredIp = udpJob.await()
+            if (discoveredIp != null && !connected.get()) {
+                trySingleSocketConnect(discoveredIp, port, cleanCode, connected)
+            }
+
+            // Wait up to 4.5s for any probe to succeed
+            val deadline = System.currentTimeMillis() + 4500L
+            while (!connected.get() && System.currentTimeMillis() < deadline && isActive) {
+                delay(150L)
+            }
+
+            probeJobs.forEach { it.cancel() }
+
+            if (!connected.get() && _joinStatus.value.startsWith("SEARCHING")) {
+                _joinStatus.value = "ERROR:Room $cleanCode not found. Connect to Host Wi-Fi/Hotspot"
+            }
+        }
+    }
+
+    private fun trySingleSocketConnect(ip: String, port: Int, cleanCode: String, connected: AtomicBoolean) {
+        if (connected.get()) return
+        val req = Request.Builder().url("ws://$ip:$port/tagzone").build()
+        okHttp.newWebSocket(req, object : WebSocketListener() {
+            override fun onOpen(ws: WebSocket, response: Response) {
+                if (connected.get()) {
+                    ws.close(1000, "Already connected")
+                    return
+                }
+                val joinPkt = NetPacket.JoinRoom(roomCode = cleanCode, playerId = playerId, name = playerName)
+                ws.send(TagZoneJson.encodeToString(NetPacket.serializer(), joinPkt))
+            }
+
+            override fun onMessage(ws: WebSocket, text: String) {
+                val packet = runCatching {
+                    TagZoneJson.decodeFromString(NetPacket.serializer(), text)
+                }.getOrNull() ?: return
+
+                when (packet) {
+                    is NetPacket.JoinAck -> {
+                        if (packet.accepted && connected.compareAndSet(false, true)) {
+                            webSocket = ws
+                            _joinStatus.value = "CONNECTED:${packet.roomCode}"
+                            sendPacket(
+                                NetPacket.LocationUpdate(
+                                    playerId = playerId,
+                                    lat = lastLat,
+                                    lng = lastLng,
+                                    accuracyM = 5f,
+                                    azimuth = _azimuthDeg.value
+                                )
+                            )
+                        } else if (!packet.accepted) {
+                            _joinStatus.value = "ERROR:${packet.reason}"
+                            ws.close(1000, packet.reason)
+                        }
+                    }
+                    is NetPacket.GameStateSync -> {
+                        if (connected.get()) _gameState.value = packet
+                    }
+                    is NetPacket.HitResultPacket -> {
+                        if (connected.get()) {
+                            _lastHitResult.value = packet.result
+                            playCue(if (packet.result.hit) AudioHapticCue.HIT_CONFIRM else AudioHapticCue.SHOT_AK47)
+                        }
+                    }
+                    is NetPacket.Countdown -> {
+                        if (connected.get()) {
+                            _lastCountdown.value = packet
+                            playCue(AudioHapticCue.COUNTDOWN_BEEP)
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+
+            override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
+                // Ignore individual failed probes
+            }
+        })
     }
 
     fun connectToHost(hostIp: String, port: Int = 8765, roomCode: String) {
@@ -1380,6 +1674,13 @@ class TagZoneClientController(
                 }.getOrNull() ?: return
 
                 when (packet) {
+                    is NetPacket.JoinAck -> {
+                        if (packet.accepted) {
+                            _joinStatus.value = "CONNECTED:${packet.roomCode}"
+                        } else {
+                            _joinStatus.value = "ERROR:${packet.reason}"
+                        }
+                    }
                     is NetPacket.GameStateSync -> _gameState.value = packet
                     is NetPacket.HitResultPacket -> {
                         _lastHitResult.value = packet.result
@@ -1572,6 +1873,7 @@ class TagZoneClientController(
     }
 
     fun shutdown() {
+        connectJob?.cancel()
         stopSensorsAndGps()
         webSocket?.close(1000, "Shutdown")
         localServer?.stopServer()
@@ -1580,7 +1882,7 @@ class TagZoneClientController(
 }
 
 // ============================================================================
-// 7. WEBVIEW JAVASCRIPT BRIDGE (Full Two-Way Connection to HTML/JS UI)
+// 8. WEBVIEW JAVASCRIPT BRIDGE (Full Two-Way Connection to HTML/JS UI)
 // ============================================================================
 
 class TagZoneJsBridge(
@@ -1603,21 +1905,37 @@ class TagZoneJsBridge(
     }
 
     @JavascriptInterface
+    fun hostMatchWithCustomCode(playerName: String, customCode: String): String {
+        controller.playerName = playerName.ifBlank { "Kamlesh" }
+        val code = controller.hostRoom(customCode = customCode)
+        return """{"roomCode":"$code","hostIp":"${controller.getLocalIpAddress()}","playerId":"${controller.playerId}"}"""
+    }
+
+    @JavascriptInterface
+    fun joinByCodeOnly(roomCode: String, playerName: String, optionalIp: String) {
+        controller.playerName = playerName.ifBlank { "Kamlesh" }
+        controller.joinByCodeOnly(roomCode, optionalIp)
+    }
+
+    @JavascriptInterface
+    fun getJoinStatus(): String = controller.joinStatus.value
+
+    @JavascriptInterface
     fun joinMatch(hostIp: String, roomCode: String, playerName: String) {
         controller.playerName = playerName.ifBlank { "Kamlesh" }
-        controller.connectToHost(hostIp.ifBlank { "192.168.43.1" }, 8765, roomCode)
+        controller.joinByCodeOnly(roomCode, hostIp)
     }
 
     @JavascriptInterface
     fun startTraining(playerName: String) {
         controller.playerName = playerName.ifBlank { "Kamlesh" }
-        val code = controller.hostRoom()
+        controller.hostRoom()
         val cfg = ModeConfig(mode = GameModeType.TRAINING)
         controller.sendPacket(NetPacket.StartMatch(cfg))
     }
 
     @JavascriptInterface
-    fun selectModeAndConfig(modeName: String, difficulty: String, zoneRadiusM: Double, lootOn: Boolean, startHp: Int) {
+    fun selectModeAndConfig(modeName: String, difficulty: String, zoneRadiusM: Double, lootOn: Boolean, startHp: Int, customCode: String) {
         val mode = runCatching { GameModeType.valueOf(modeName) }.getOrDefault(GameModeType.DUEL_1V1)
         val diff = runCatching { DifficultyPreset.valueOf(difficulty) }.getOrDefault(DifficultyPreset.NORMAL)
         val cfg = ModeConfig(
@@ -1625,7 +1943,8 @@ class TagZoneJsBridge(
             difficulty = diff,
             initialZoneRadiusM = zoneRadiusM,
             lootEnabled = lootOn,
-            startingHp = startHp
+            startingHp = startHp,
+            customRoomCode = customCode
         )
         controller.sendPacket(NetPacket.UpdateConfig(cfg))
     }
