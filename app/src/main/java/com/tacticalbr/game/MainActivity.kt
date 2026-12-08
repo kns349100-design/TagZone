@@ -13,23 +13,18 @@ import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
-    private lateinit var controller: TagZoneClientController
-    private lateinit var jsBridge: TagZoneJsBridge
+    private lateinit var controller: TagZoneController
+    private lateinit var bridge: TagZoneWebBridge
 
-    private val locationPermissionLauncher = registerForActivityResult(
+    private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        val fineGranted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true
-        val coarseGranted = grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (fineGranted || coarseGranted) {
-            controller.startSensorsAndGps()
+        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true) {
+            controller.startSensorsAndLocation()
         }
     }
 
@@ -38,75 +33,45 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        controller = TagZoneClientController(applicationContext, lifecycleScope)
+        controller = TagZoneController(this)
 
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
+            settings.allowFileAccess = true
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    jsBridge.pushInitInfo()
-                    jsBridge.pushStateToWebView()
+                    bridge.pushInitInfo()
+                    bridge.pushStateToWebView()
                 }
             }
         }
 
-        jsBridge = TagZoneJsBridge(controller, webView)
-        webView.addJavascriptInterface(jsBridge, "TagZoneNative")
+        bridge = TagZoneWebBridge(controller, webView)
+        controller.bridge = bridge
+        webView.addJavascriptInterface(bridge, "TagZoneNative")
+
         setContentView(webView)
-
-        bindNativeStreamsToWebView()
         webView.loadUrl("file:///android_asset/index.html")
-        ensureLocationPermissionsAndStart()
+
+        requestRequiredPermissions()
     }
 
-    private fun bindNativeStreamsToWebView() {
-        lifecycleScope.launch {
-            controller.gameState.collectLatest {
-                jsBridge.pushStateToWebView()
-            }
+    private fun requestRequiredPermissions() {
+        val needed = arrayOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ).filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
-        lifecycleScope.launch {
-            controller.lastHitResult.collectLatest { hit ->
-                if (hit != null) jsBridge.pushHitResult(hit)
-            }
-        }
-        lifecycleScope.launch {
-            controller.azimuthDeg.collectLatest { az ->
-                jsBridge.pushSensorTelemetry(
-                    azimuth = az,
-                    pitch = controller.pitchDeg.value,
-                    ads = controller.adsActive.value
-                )
-            }
-        }
-        lifecycleScope.launch {
-            controller.adsActive.collectLatest { ads ->
-                jsBridge.pushSensorTelemetry(
-                    azimuth = controller.azimuthDeg.value,
-                    pitch = controller.pitchDeg.value,
-                    ads = ads
-                )
-            }
-        }
-    }
-
-    private fun ensureLocationPermissionsAndStart() {
-        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
-        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
-        if (fine == PackageManager.PERMISSION_GRANTED || coarse == PackageManager.PERMISSION_GRANTED) {
-            controller.startSensorsAndGps()
+        if (needed.isEmpty()) {
+            controller.startSensorsAndLocation()
         } else {
-            locationPermissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-                )
-            )
+            permissionLauncher.launch(needed.toTypedArray())
         }
     }
 
@@ -118,7 +83,6 @@ class MainActivity : ComponentActivity() {
                 true
             }
             KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                controller.sendPingMarker()
                 webView.evaluateJavascript("window.onNativeHardwareBtn && window.onNativeHardwareBtn('VOL_MINUS');", null)
                 true
             }
@@ -127,7 +91,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        controller.stopAll()
+        webView.destroy()
         super.onDestroy()
-        controller.shutdown()
     }
 }
