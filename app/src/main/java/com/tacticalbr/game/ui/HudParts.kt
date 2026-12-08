@@ -1,4 +1,5 @@
 package com.tacticalbr.game.ui
+import androidx.compose.ui.unit.dp
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode

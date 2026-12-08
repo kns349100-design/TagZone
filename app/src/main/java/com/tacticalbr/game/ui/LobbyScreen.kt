@@ -1,4 +1,6 @@
 package com.tacticalbr.game.ui
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 import android.content.Intent
 import androidx.compose.animation.core.LinearEasing
