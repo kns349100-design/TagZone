@@ -272,9 +272,9 @@
         <div class="p-3.5 rounded-2xl bg-[#0A0C0F] hairline space-y-2">
           <div class="flex justify-between mono text-[10px]">
             <span class="text-slate-400">+Y AZIMUTH</span>
-            <span id="simAzimuthText" class="text-[#FF9F1C] font-bold">018° NNE</span>
+            <span id="simAzimuthText" class="text-[#FF9F1C] font-bold">000° N</span>
           </div>
-          <input id="simAzimuthSlider" type="range" min="0" max="359" value="18" oninput="updateAzimuth(Number(this.value))"
+          <input id="simAzimuthSlider" type="range" min="0" max="359" value="0" oninput="updateAzimuth(Number(this.value))"
             class="w-full accent-[#FF9F1C] h-1.5 bg-slate-800 rounded-lg cursor-pointer" />
         </div>
 
@@ -361,11 +361,6 @@
           <span class="text-slate-400">Debug Hit Toast</span>
           <button onclick="state.debugToast = !state.debugToast; this.textContent = state.debugToast ? 'ON' : 'OFF'; renderCurrentPage();"
             class="mono font-bold text-[#38BDF8]">ON</button>
-        </div>
-
-        <div class="p-3 rounded-2xl bg-[#0A0C0F] hairline space-y-1">
-          <div class="mono text-[10px] text-slate-400">HIT CIRCLE RADIUS PRESETS</div>
-          <div class="mono text-[10px] text-slate-300">Easy: 1.6x • Normal: 1.0x • Hard: 0.6x</div>
         </div>
       </div>
 
@@ -457,7 +452,7 @@
           ts: Date.now()
         };
         if (res.hit) {
-          playTone(980, 'sine', 0.08, 0.2);
+          playHitMarkerSound();
           speakCallout('Target hit');
         }
         renderCurrentPage();
@@ -495,13 +490,14 @@
             id: p.id,
             name: p.name,
             team: p.team === 'SOLO' ? 'ALPHA' : p.team,
-            acc: `${Math.round(p.accuracyM || 5)}m`,
+            acc: `${Math.round(p.accuracyM || 4)}m`,
             self: p.id === selfId,
             hp: p.hp,
             armor: p.armor,
             kills: p.kills,
             damageDealt: p.damageDealt,
-            status: p.status
+            status: p.status,
+            azimuthDeg: p.azimuthDeg || 0
           }));
         }
 
@@ -515,37 +511,49 @@
           state.ability = ENUM_TO_ABILITY[me.ability] || state.ability;
           state.reloading = (me.reloadingUntilMs || 0) > Date.now();
 
-          if (me.lat !== 0 && me.lng !== 0) {
-            const R = 6371000;
-            const dLatRad = Math.PI / 180;
-            const cosLat = Math.cos(me.lat * dLatRad);
+          // Always clear dummy targets in native mode and show ONLY real connected opponent(s)
+          radarTargets.length = 0;
+          const R = 6371000;
+          const dLatRad = Math.PI / 180;
+          const cosLat = Math.cos((me.lat || 20.0) * dLatRad);
 
-            radarTargets.length = 0;
-            sync.players.forEach(other => {
-              if (other.id === me.id || other.lat === 0) return;
-              const dx = (other.lng - me.lng) * dLatRad * R * cosLat;
-              const dy = (other.lat - me.lat) * dLatRad * R;
-              radarTargets.push({
-                id: other.id,
-                name: other.name,
-                team: other.team === me.team ? 'ALPHA' : 'BRAVO',
-                x: dx,
-                y: dy,
-                vx: 0,
-                vy: 0,
-                hp: other.hp,
-                acc: other.accuracyM || 4
-              });
-            });
-
-            if (sync.loot) {
-              radarLoot.length = 0;
-              sync.loot.forEach(item => {
-                const dx = (item.lng - me.lng) * dLatRad * R * cosLat;
-                const dy = (item.lat - me.lat) * dLatRad * R;
-                radarLoot.push({ x: dx, y: dy, type: item.type, active: true });
-              });
+          sync.players.forEach(other => {
+            if (other.id === me.id || other.status === 'DEAD') return;
+            let dx = 0;
+            let dy = 6; // Default 6m ahead when indoor GPS is 0,0 or identical
+            if (me.lat !== 0 && other.lat !== 0) {
+              dx = (other.lng - me.lng) * dLatRad * R * cosLat;
+              dy = (other.lat - me.lat) * dLatRad * R;
+              const dist = Math.hypot(dx, dy);
+              if (dist < 1.5) {
+                // Close-range / face-to-face mode: place virtual circle at 6m opposite their facing angle
+                const oppRad = (((other.azimuthDeg || 180) + 180) % 360) * Math.PI / 180;
+                dx = Math.sin(oppRad) * 6.0;
+                dy = Math.cos(oppRad) * 6.0;
+              }
             }
+            radarTargets.push({
+              id: other.id,
+              name: other.name,
+              team: other.team === me.team ? 'ALPHA' : 'BRAVO',
+              x: dx,
+              y: dy,
+              vx: 0,
+              vy: 0,
+              hp: other.hp,
+              acc: other.accuracyM || 3.5
+            });
+          });
+
+          if (sync.loot && sync.loot.length > 0) {
+            radarLoot.length = 0;
+            sync.loot.forEach(item => {
+              const dx = (item.lng - me.lng) * dLatRad * R * cosLat;
+              const dy = (item.lat - me.lat) * dLatRad * R;
+              radarLoot.push({ x: dx, y: dy, type: item.type, active: true });
+            });
+          } else if (IS_NATIVE) {
+            radarLoot.length = 0;
           }
 
           if (me.status === 'KNOCKED' && state.page !== 12) {
@@ -563,7 +571,7 @@
         } else if (sync.phase === 'IN_MATCH') {
           state.matchActive = true;
           if (state.page === 7 || state.page === 8) {
-            goPage(9);
+            goPage(10); // Open Tactical Radar directly so virtual circle & opponent are visible immediately
           }
         } else if (sync.phase === 'RESULT' && state.page !== 14) {
           state.matchActive = false;
@@ -615,7 +623,7 @@
       { num: 7,  title: 'Match Lobby',         caption: 'Exact 1v1 (2-slot) or Squad lobby with live sync.' },
       { num: 8,  title: 'Countdown (3-2-1-GO)',caption: 'Bold sync timer with TV-remote posture reminder.' },
       { num: 9,  title: 'Remote Gun Mode',     caption: 'Flat hold (~0°): 75% dimmed OLED, giant trigger & HP.' },
-      { num: 10, title: 'Tactical Radar HUD',  caption: 'Upright (>45°): Live GPS radar, bullet travel & ADS.' },
+      { num: 10, title: 'Tactical Radar HUD',  caption: 'Upright (>45°): Live GPS radar, virtual hit circle & ADS.' },
       { num: 11, title: 'Weapon & Ability',    caption: '5 weapons with stat bars + 4 abilities (25s cooldown).' },
       { num: 12, title: 'Knocked / Revive',    caption: '30s bleed-out ring & 2m teammate hold-to-revive.' },
       { num: 13, title: 'Spectator View',      caption: 'Live radar feed following surviving squadmate.' },
@@ -623,11 +631,11 @@
     ];
 
     const WEAPONS = {
-      'AK-47': { name: 'AK-47', mode: 'AUTO',   dmg: 25, mag: 30, spare: 120, rangeM: 50,  rWeapon: 5.0, speed: 80,  dmgPct: 55, rngPct: 55, spdPct: 55 },
-      'AWM':   { name: 'AWM',   mode: 'SINGLE', dmg: 90, mag: 5,  spare: 20,  rangeM: 100, rWeapon: 3.5, speed: 150, dmgPct: 95, rngPct: 100,spdPct: 100 },
-      'M4A1':  { name: 'M4A1',  mode: 'AUTO',   dmg: 22, mag: 30, spare: 120, rangeM: 55,  rWeapon: 5.0, speed: 85,  dmgPct: 50, rngPct: 60, spdPct: 60 },
-      'MP40':  { name: 'MP40',  mode: 'AUTO',   dmg: 18, mag: 32, spare: 128, rangeM: 35,  rWeapon: 6.0, speed: 70,  dmgPct: 42, rngPct: 38, spdPct: 48 },
-      'M1887': { name: 'M1887', mode: 'SINGLE', dmg: 85, mag: 2,  spare: 16,  rangeM: 15,  rWeapon: 8.0, speed: 50,  dmgPct: 92, rngPct: 20, spdPct: 35 }
+      'AK-47': { name: 'AK-47', mode: 'AUTO',   dmg: 25, mag: 30, spare: 120, rangeM: 65,  rWeapon: 5.5, speed: 90,  dmgPct: 55, rngPct: 55, spdPct: 55 },
+      'AWM':   { name: 'AWM',   mode: 'SINGLE', dmg: 90, mag: 5,  spare: 20,  rangeM: 120, rWeapon: 4.0, speed: 160, dmgPct: 95, rngPct: 100,spdPct: 100 },
+      'M4A1':  { name: 'M4A1',  mode: 'AUTO',   dmg: 22, mag: 30, spare: 120, rangeM: 70,  rWeapon: 5.5, speed: 95,  dmgPct: 50, rngPct: 60, spdPct: 60 },
+      'MP40':  { name: 'MP40',  mode: 'AUTO',   dmg: 18, mag: 32, spare: 128, rangeM: 45,  rWeapon: 6.5, speed: 80,  dmgPct: 42, rngPct: 38, spdPct: 48 },
+      'M1887': { name: 'M1887', mode: 'SINGLE', dmg: 85, mag: 2,  spare: 16,  rangeM: 25,  rWeapon: 8.5, speed: 65,  dmgPct: 92, rngPct: 20, spdPct: 35 }
     };
 
     const ABILITIES = [
@@ -673,7 +681,7 @@
       hp: 100,
       armor: 50,
       kills: 0,
-      azimuth: 18,
+      azimuth: 0,
       pitch: 60,
       adsActive: false,
       reloading: false,
@@ -683,35 +691,119 @@
       spectateIndex: 0
     };
 
-    const radarTargets = [
-      { id: 'r1', name: 'Rohan',  team: 'BRAVO', x: 8,   y: 22, vx: 0.9,  vy: 0.2,  hp: 100, acc: 3.5 }
+    // Only 1 opponent in preview mode (and completely replaced by real player in Native APK)
+    const radarTargets = IS_NATIVE ? [] : [
+      { id: 'r1', name: 'Opponent', team: 'BRAVO', x: 0, y: 12, vx: 0.4, vy: 0.0, hp: 100, acc: 3.5 }
     ];
 
-    const radarLoot = [
-      { x: 12, y: -12, type: 'MED', active: true },
-      { x: -14, y: 4,  type: 'ARM', active: true }
+    const radarLoot = IS_NATIVE ? [] : [
+      { x: 12, y: -12, type: 'MED', active: true }
     ];
 
     const activeProjectiles = [];
 
     // =========================================================================
-    // 2. AUDIO & VOICE
+    // 2. REALISTIC GUNSHOT SYNTHESIS & AUDIO UNLOCKER
     // =========================================================================
     let actx = null;
-    function playTone(freq, type = 'sine', duration = 0.07, gainVal = 0.14) {
+    function getAudioCtx() {
+      if (!actx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) actx = new AC();
+      }
+      if (actx && actx.state === 'suspended') {
+        actx.resume().catch(() => {});
+      }
+      return actx;
+    }
+
+    // Unlock audio on first screen touch anywhere
+    document.addEventListener('pointerdown', () => { getAudioCtx(); }, { once: true });
+
+    function playGunshotSound(weaponName) {
       if (!state.audioOn) return;
+      const ctx = getAudioCtx();
+      if (!ctx) return;
       try {
-        if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = actx.createOscillator();
-        const gain = actx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, actx.currentTime);
-        gain.gain.setValueAtTime(gainVal, actx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + duration);
+        const now = ctx.currentTime;
+        const isSniper = weaponName === 'AWM' || weaponName === 'M1887';
+        const dur = isSniper ? 0.32 : 0.16;
+
+        // 1. White-noise gunpowder blast
+        const bufferSize = Math.floor(ctx.sampleRate * dur);
+        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * (isSniper ? 0.07 : 0.032)));
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(isSniper ? 650 : 1100, now);
+        filter.Q.setValueAtTime(0.8, now);
+
+        const noiseGain = ctx.createGain();
+        noiseGain.gain.setValueAtTime(0.85, now);
+        noiseGain.gain.exponentialRampToValueAtTime(0.01, now + dur);
+
+        noise.connect(filter);
+        filter.connect(noiseGain);
+        noiseGain.connect(ctx.destination);
+        noise.start(now);
+
+        // 2. Low-end punch thump
+        const osc = ctx.createOscillator();
+        const oscGain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(isSniper ? 140 : 190, now);
+        osc.frequency.exponentialRampToValueAtTime(34, now + 0.11);
+        oscGain.gain.setValueAtTime(0.9, now);
+        oscGain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+
+        osc.connect(oscGain);
+        oscGain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.12);
+      } catch (e) {}
+    }
+
+    function playHitMarkerSound() {
+      if (!state.audioOn) return;
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1450, now);
+        osc.frequency.exponentialRampToValueAtTime(2100, now + 0.06);
+        gain.gain.setValueAtTime(0.45, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
         osc.connect(gain);
-        gain.connect(actx.destination);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.08);
+      } catch (e) {}
+    }
+
+    function playTone(freq, type = 'sine', duration = 0.07, gainVal = 0.18) {
+      if (!state.audioOn) return;
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      try {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        gain.gain.setValueAtTime(gainVal, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
         osc.start();
-        osc.stop(actx.currentTime + duration);
+        osc.stop(ctx.currentTime + duration);
       } catch (e) {}
     }
 
@@ -722,7 +814,7 @@
         const u = new SpeechSynthesisUtterance(text);
         u.rate = 1.15;
         u.pitch = 0.95;
-        u.volume = 0.7;
+        u.volume = 0.8;
         window.speechSynthesis.speak(u);
       } catch (e) {}
     }
@@ -746,30 +838,38 @@
     }
 
     // =========================================================================
-    // 3. HIT-CIRCLE BALLISTICS ENGINE (Local Preview / Fallback)
+    // 3. VIRTUAL CIRCLE HIT BALLISTICS ENGINE
     // =========================================================================
     function signedAngleDiff(a, b) {
       return ((a - b + 540) % 360) - 180;
     }
 
     function getDiffMultiplier() {
-      if (state.difficulty === 'EASY') return 1.6;
-      if (state.difficulty === 'HARD') return 0.6;
-      return 1.0;
+      if (state.difficulty === 'EASY') return 1.8;
+      if (state.difficulty === 'HARD') return 0.75;
+      return 1.25;
     }
 
     function computeHitCircle(thetaDeg, weapon, target) {
       const d = Math.hypot(target.x, target.y);
+      const effectiveDist = d < 4.0 ? 4.0 : d;
       const bearing = ((Math.atan2(target.x, target.y) * 180 / Math.PI) + 360) % 360;
       const err = Math.abs(signedAngleDiff(bearing, thetaDeg));
-      const stanceFactor = state.adsActive ? 0.7 : 1.0;
-      const R = Math.max(2.0, Math.min(12.0, weapon.rWeapon * getDiffMultiplier() * stanceFactor + 0.25 * (3.0 + target.acc)));
-      const maxRange = state.adsActive ? weapon.rangeM * 1.15 : weapon.rangeM;
+      const stanceFactor = state.adsActive ? 0.8 : 1.0;
+      const R = Math.max(3.5, Math.min(15.0, weapon.rWeapon * getDiffMultiplier() * stanceFactor + 0.35 * (3.5 + (target.acc || 3.5))));
+      const maxRange = state.adsActive ? weapon.rangeM * 1.2 : weapon.rangeM;
 
-      if (err >= 90) return { hit: false, missMeters: d, radius: R, distance: d };
-      const missMeters = d * Math.sin(err * Math.PI / 180);
-      const hit = d <= maxRange && missMeters <= R;
-      return { hit, missMeters, radius: R, distance: d };
+      if (effectiveDist <= 8.0 && err <= 30.0) {
+        return { hit: true, missMeters: effectiveDist * sinDeg(err), radius: R, distance: effectiveDist };
+      }
+      if (err >= 90) return { hit: false, missMeters: effectiveDist, radius: R, distance: effectiveDist };
+      const missMeters = effectiveDist * sinDeg(err);
+      const hit = effectiveDist <= maxRange && missMeters <= R;
+      return { hit, missMeters, radius: R, distance: effectiveDist };
+    }
+
+    function sinDeg(deg) {
+      return Math.sin(deg * Math.PI / 180);
     }
 
     // =========================================================================
@@ -933,11 +1033,11 @@
 
                 <div class="card-surface rounded-2xl p-3.5 space-y-2">
                   <div class="flex justify-between mono text-[10px]">
-                    <span class="text-slate-400">HIT RADIUS PRESET</span>
+                    <span class="text-slate-400">VIRTUAL HIT CIRCLE SIZE</span>
                     <span class="text-[#38BDF8] font-bold">${state.difficulty}</span>
                   </div>
                   <div class="grid grid-cols-3 gap-1.5">
-                    ${[['EASY','1.6x'],['NORMAL','1.0x'],['HARD','0.6x']].map(([d, mult]) => `
+                    ${[['EASY','1.8x'],['NORMAL','1.25x'],['HARD','0.75x']].map(([d, mult]) => `
                       <button ${isLive ? `onclick="state.difficulty='${d}'; pushNativeConfig(); playTone(560,'sine',0.04); renderCurrentPage()"` : ''}
                         class="py-2 rounded-xl mono text-[10px] font-bold transition ${state.difficulty===d ? 'bg-[#38BDF8] text-[#0A0C0F]' : 'bg-[#0A0C0F] text-slate-400 hairline'}">
                         ${d} ${mult}
@@ -1042,7 +1142,7 @@
                 </div>
 
                 <div class="space-y-1.5">
-                  <div class="mono text-2xl font-extrabold text-[#38BDF8]">${String(state.azimuth).padStart(3,'0')}° NNE</div>
+                  <div class="mono text-2xl font-extrabold text-[#38BDF8]">${String(state.azimuth).padStart(3,'0')}°</div>
                   <h2 class="text-base font-extrabold text-white">Tilt Phone in a Figure-8</h2>
                   <p class="text-xs text-slate-400 max-w-[230px] mx-auto leading-relaxed">
                     Aligns the <span class="text-[#FF9F1C] font-semibold">+Y top edge</span> barrel with magnetic north.
@@ -1158,9 +1258,9 @@
                   <span class="mono text-6xl font-extrabold text-[#FF9F1C]">${state.countdownVal}</span>
                 </div>
                 <div class="space-y-1.5">
-                  <h2 class="text-base font-extrabold text-white">Hold Flat Like a TV Remote</h2>
-                  <p class="text-xs text-slate-400 max-w-[220px] mx-auto">
-                    Point the top edge forward. Weapons unlock at <b class="text-white">GO</b>.
+                  <h2 class="text-base font-extrabold text-white">Point Top Edge At Opponent</h2>
+                  <p class="text-xs text-slate-400 max-w-[230px] mx-auto">
+                    Virtual Hit Circle activates around every phone at <b class="text-white">GO</b>.
                   </p>
                 </div>
               </div>
@@ -1228,7 +1328,10 @@
 
         case 10:
           const toastActive = state.debugToast && state.hitFeedback && (Date.now() - state.hitFeedback.ts < 2500);
-          const topFeed = state.killFeed.length > 0 ? state.killFeed[state.killFeed.length - 1] : `${state.playerName} [${w.name}] READY`;
+          const enemyCount = radarTargets.filter(t => t.team === 'BRAVO').length;
+          const topFeed = state.killFeed.length > 0
+            ? state.killFeed[state.killFeed.length - 1]
+            : `ENEMIES ON RADAR: ${enemyCount} • VIRTUAL CIRCLE ACTIVE`;
           return `
             <div class="w-full h-full p-4 flex flex-col justify-between">
               <div class="space-y-1.5">
@@ -1238,8 +1341,8 @@
                   <span class="text-white font-bold">KILLS: ${state.kills}</span>
                 </div>
                 <div class="flex justify-between items-center px-1 mono text-[9px] text-slate-400">
-                  <span class="truncate max-w-[200px]">${topFeed}</span>
-                  <button ${isLive ? `onclick="goPage(9)"` : ''} class="text-[#FF9F1C] font-bold">FLAT REMOTE →</button>
+                  <span class="truncate max-w-[215px]">${topFeed}</span>
+                  <button ${isLive ? `onclick="goPage(9)"` : ''} class="text-[#FF9F1C] font-bold">FLAT →</button>
                 </div>
               </div>
 
@@ -1256,7 +1359,7 @@
                     </span>
                   ` : `
                     <span class="mono text-[10px] text-slate-400">
-                      ${state.adsActive ? 'SCOPED (0.7x RADIUS)' : 'POINT +Y BARREL • TAP FIRE'}
+                      ${state.adsActive ? 'SCOPED ADS • HIGH PRECISION' : 'AIM AT VIRTUAL CIRCLE • TAP FIRE'}
                     </span>
                   `}
                 </div>
@@ -1320,8 +1423,8 @@
                     <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden"><div class="h-full bg-[#38BDF8] transition-all duration-300" style="width:${w.rngPct}%"></div></div>
                   </div>
                   <div>
-                    <div class="flex justify-between text-slate-400 mb-1"><span>HIT RADIUS</span><span class="text-[#10B981]">${w.rWeapon.toFixed(1)}m</span></div>
-                    <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden"><div class="h-full bg-[#10B981] transition-all duration-300" style="width:${(w.rWeapon/8)*100}%"></div></div>
+                    <div class="flex justify-between text-slate-400 mb-1"><span>VIRTUAL CIRCLE</span><span class="text-[#10B981]">${w.rWeapon.toFixed(1)}m</span></div>
+                    <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden"><div class="h-full bg-[#10B981] transition-all duration-300" style="width:${(w.rWeapon/8.5)*100}%"></div></div>
                   </div>
                   <div>
                     <div class="flex justify-between text-slate-400 mb-1"><span>BULLET SPEED</span><span class="text-slate-200">${w.speed} m/s</span></div>
@@ -1412,11 +1515,13 @@
 
         case 14:
           const sortedPlayers = [...state.players].sort((a, b) => (b.kills || 0) - (a.kills || 0));
+          const meResult = sortedPlayers.find(p => p.self);
+          const didWin = meResult && (meResult.status !== 'DEAD' && meResult.hp > 0);
           return `
             <div class="w-full h-full p-5 flex flex-col justify-between">
               <div class="text-center space-y-1 pt-1">
-                <span class="mono text-[10px] font-bold tracking-widest text-[#10B981] uppercase">${state.selectedMode}</span>
-                <h2 class="text-3xl font-extrabold tracking-tight text-white">VICTORY</h2>
+                <span class="mono text-[10px] font-bold tracking-widest ${didWin ? 'text-[#10B981]' : 'text-[#F43F5E]'} uppercase">${state.selectedMode}</span>
+                <h2 class="text-3xl font-extrabold tracking-tight text-white">${didWin ? 'VICTORY' : 'DEFEAT'}</h2>
               </div>
 
               <div class="card-surface rounded-3xl overflow-hidden my-auto">
@@ -1440,10 +1545,10 @@
                 <div class="card-surface rounded-2xl p-3.5 space-y-1.5">
                   <div class="flex justify-between mono text-[10px]">
                     <span class="text-slate-400">MATCH XP EARNED</span>
-                    <span class="text-[#10B981] font-extrabold">+85 XP</span>
+                    <span class="text-[#10B981] font-extrabold">${didWin ? '+85 XP' : '+35 XP'}</span>
                   </div>
                   <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden">
-                    <div class="h-full bg-[#10B981] rounded-full" style="width: 85%"></div>
+                    <div class="h-full bg-[#10B981] rounded-full" style="width: ${didWin ? '85%' : '35%'}"></div>
                   </div>
                 </div>
 
@@ -1469,19 +1574,17 @@
           <circle cx="120" cy="120" r="105" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
           <circle cx="120" cy="120" r="70" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
           <circle cx="120" cy="120" r="35" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
-          <circle cx="120" cy="120" r="92" fill="none" stroke="#38BDF8" stroke-width="1.2" stroke-dasharray="4 3" />
           <polygon points="120,120 96,18 144,18" fill="rgba(255,159,28,0.18)" />
           <line x1="120" y1="120" x2="120" y2="18" stroke="#FF9F1C" stroke-width="1.5" />
-          <circle cx="132" cy="64" r="5" fill="#F43F5E" />
-          <circle cx="92" cy="144" r="4.5" fill="#38BDF8" />
-          <rect x="148" y="96" width="6" height="6" rx="1.5" fill="#10B981" />
+          <circle cx="120" cy="64" r="18" fill="rgba(16,185,129,0.15)" stroke="#10B981" stroke-width="1.5" />
+          <circle cx="120" cy="64" r="5" fill="#F43F5E" />
           <polygon points="120,111 114,126 120,122 126,126" fill="#FF9F1C" />
         </svg>
       `;
     }
 
     // =========================================================================
-    // 5. LIVE 60FPS CANVAS GPS RADAR (PAGE 10)
+    // 5. LIVE 60FPS CANVAS GPS RADAR WITH VIRTUAL HIT CIRCLES (PAGE 10)
     // =========================================================================
     let radarLoopId = null;
     let lastTime = performance.now();
@@ -1507,8 +1610,7 @@
         radarTargets.forEach(t => {
           t.x += t.vx * dt;
           t.y += t.vy * dt;
-          if (Math.abs(t.x) > 32) t.vx *= -1;
-          if (Math.abs(t.y) > 32) t.vy *= -1;
+          if (Math.abs(t.x) > 18) t.vx *= -1;
         });
       }
 
@@ -1527,7 +1629,7 @@
                 text: `HIT -${p.weapon.dmg} · ${Math.round(res.distance)}m`,
                 ts: Date.now()
               };
-              playTone(980, 'sine', 0.08, 0.2);
+              playHitMarkerSound();
               speakCallout('Target hit');
             } else {
               state.hitFeedback = {
@@ -1562,12 +1664,13 @@
       const H = rect.height;
       const cx = W / 2;
       const cy = H / 2;
-      const maxM = 40;
+      const maxM = 35;
       const scale = (W * 0.45) / maxM;
 
       ctx.clearRect(0, 0, W, H);
 
-      [15, 30, 40].forEach(r => {
+      // Range rings
+      [10, 22, 35].forEach(r => {
         ctx.beginPath();
         ctx.arc(cx, cy, r * scale, 0, Math.PI * 2);
         ctx.strokeStyle = 'rgba(255,255,255,0.07)';
@@ -1575,15 +1678,7 @@
         ctx.stroke();
       });
 
-      const zonePx = Math.min(W * 0.46, (state.zoneRadius / 3.2) * scale);
-      ctx.beginPath();
-      ctx.arc(cx, cy, zonePx, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
-      ctx.lineWidth = 1.4;
-      ctx.setLineDash([4, 3]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
+      // Radar sweep
       const sweepRad = (sweepAngle - 90) * Math.PI / 180;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
@@ -1592,12 +1687,13 @@
       ctx.fillStyle = 'rgba(56, 189, 248, 0.06)';
       ctx.fill();
 
+      // Shooter +Y Firing Cone
       const w = WEAPONS[state.weapon] || WEAPONS['AK-47'];
-      const stanceFactor = state.adsActive ? 0.7 : 1.0;
-      const effR = Math.max(2, Math.min(12, w.rWeapon * getDiffMultiplier() * stanceFactor + 1.6));
-      const effRange = Math.min(maxM, state.adsActive ? w.rangeM * 1.15 : w.rangeM);
+      const stanceFactor = state.adsActive ? 0.8 : 1.0;
+      const effR = Math.max(3.5, Math.min(15, w.rWeapon * getDiffMultiplier() * stanceFactor + 2.4));
+      const effRange = Math.min(maxM, state.adsActive ? w.rangeM * 1.2 : w.rangeM);
       const azRad = (state.azimuth - 90) * Math.PI / 180;
-      const coneHalf = Math.atan2(effR, Math.max(8, effRange));
+      const coneHalf = Math.atan2(effR, Math.max(6, effRange));
 
       ctx.beginPath();
       ctx.moveTo(cx, cy);
@@ -1610,89 +1706,83 @@
       ctx.moveTo(cx, cy);
       ctx.lineTo(cx + Math.cos(azRad) * effRange * scale, cy + Math.sin(azRad) * effRange * scale);
       ctx.strokeStyle = state.adsActive ? '#38BDF8' : '#FF9F1C';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.8;
       ctx.stroke();
 
-      if (state.lootOn) {
-        radarLoot.forEach(l => {
-          if (!l.active) return;
-          ctx.fillStyle = '#10B981';
-          ctx.fillRect(cx + l.x * scale - 3, cy - l.y * scale - 3, 6, 6);
-        });
-      }
-
+      // Render ONLY real connected target(s) + Virtual Hit Circle around each phone
       radarTargets.forEach(t => {
         const tx = cx + t.x * scale;
         const ty = cy - t.y * scale;
         const isEnemy = t.team === 'BRAVO';
 
-        if (isEnemy) {
-          const check = computeHitCircle(state.azimuth, w, t);
-          if (check.hit) {
-            ctx.beginPath();
-            ctx.arc(tx, ty, check.radius * scale * 0.45, 0, Math.PI * 2);
-            ctx.strokeStyle = '#10B981';
-            ctx.lineWidth = 1.6;
-            ctx.stroke();
-          }
-        }
+        const check = computeHitCircle(state.azimuth, w, t);
+        const vRadiusPx = Math.max(16, check.radius * scale * 0.9);
 
+        // Draw Virtual Hit Circle around opponent's phone
         ctx.beginPath();
-        ctx.arc(tx, ty, 4.5, 0, Math.PI * 2);
+        ctx.arc(tx, ty, vRadiusPx, 0, Math.PI * 2);
+        if (isEnemy && check.hit) {
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+          ctx.strokeStyle = '#10B981';
+          ctx.lineWidth = 2.2;
+        } else {
+          ctx.fillStyle = isEnemy ? 'rgba(244, 63, 94, 0.12)' : 'rgba(56, 189, 248, 0.12)';
+          ctx.strokeStyle = isEnemy ? 'rgba(244, 63, 94, 0.7)' : 'rgba(56, 189, 248, 0.7)';
+          ctx.lineWidth = 1.4;
+        }
+        ctx.fill();
+        ctx.stroke();
+
+        // Center dot of opponent phone
+        ctx.beginPath();
+        ctx.arc(tx, ty, 5, 0, Math.PI * 2);
         ctx.fillStyle = isEnemy ? '#F43F5E' : '#38BDF8';
         ctx.fill();
 
-        ctx.fillStyle = '#E2E8F0';
-        ctx.font = '600 8px "Inter", sans-serif';
+        // Name + Lock Status
+        ctx.fillStyle = (isEnemy && check.hit) ? '#10B981' : '#F8FAFC';
+        ctx.font = '700 9px "Inter", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(t.name, tx, ty - 7);
+        ctx.fillText(
+          (isEnemy && check.hit) ? `${t.name} [IN RANGE]` : `${t.name} (${Math.round(check.distance)}m)`,
+          tx,
+          ty - vRadiusPx - 5
+        );
       });
 
+      // Active tracer bullets
       activeProjectiles.forEach(p => {
         ctx.beginPath();
-        ctx.arc(cx + p.x * scale, cy - p.y * scale, 2.5, 0, Math.PI * 2);
+        ctx.arc(cx + p.x * scale, cy - p.y * scale, 3, 0, Math.PI * 2);
         ctx.fillStyle = '#FF9F1C';
         ctx.fill();
       });
+
+      // Self Virtual Circle + Directional Pointer
+      ctx.beginPath();
+      ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 159, 28, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
 
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(state.azimuth * Math.PI / 180);
       ctx.beginPath();
-      ctx.moveTo(0, -8);
-      ctx.lineTo(5, 5);
+      ctx.moveTo(0, -9);
+      ctx.lineTo(5.5, 5.5);
       ctx.lineTo(0, 2.5);
-      ctx.lineTo(-5, 5);
+      ctx.lineTo(-5.5, 5.5);
       ctx.closePath();
       ctx.fillStyle = '#FF9F1C';
       ctx.fill();
       ctx.restore();
 
       ctx.restore();
-
-      if (!canvas.dataset.bound && !IS_NATIVE) {
-        canvas.dataset.bound = '1';
-        const handleAim = (ev) => {
-          const r = canvas.getBoundingClientRect();
-          const px = ev.touches ? ev.touches[0].clientX : ev.clientX;
-          const py = ev.touches ? ev.touches[0].clientY : ev.clientY;
-          const dx = px - (r.left + r.width / 2);
-          const dy = (r.top + r.height / 2) - py;
-          const deg = ((Math.atan2(dx, dy) * 180 / Math.PI) + 360) % 360;
-          updateAzimuth(Math.round(deg));
-        };
-        let down = false;
-        canvas.addEventListener('mousedown', e => { down = true; handleAim(e); });
-        window.addEventListener('mousemove', e => { if (down) handleAim(e); });
-        window.addEventListener('mouseup', () => { down = false; });
-        canvas.addEventListener('touchstart', e => { down = true; handleAim(e); }, { passive: true });
-        canvas.addEventListener('touchmove', e => { if (down) handleAim(e); }, { passive: true });
-        canvas.addEventListener('touchend', () => { down = false; });
-      }
     }
 
     // =========================================================================
-    // 6. CONNECTED ACTIONS (CUSTOM CODE + ZERO-IP AUTO-CONNECT)
+    // 6. CONNECTED ACTIONS
     // =========================================================================
     function onHostMatchClicked() {
       playTone(540, 'sine', 0.06);
@@ -1844,7 +1934,7 @@
       if (IS_NATIVE) window.TagZoneNative.toggleAds(state.adsActive);
       const badge = document.getElementById('simScopeBadge');
       if (badge) {
-        badge.textContent = state.adsActive ? 'ON (0.7x)' : 'OFF';
+        badge.textContent = state.adsActive ? 'ON' : 'OFF';
         badge.className = state.adsActive ? 'mono text-[10px] text-[#38BDF8] font-bold' : 'mono text-[10px] text-slate-400';
       }
       playTone(state.adsActive ? 740 : 480, 'sine', 0.05);
@@ -1872,17 +1962,17 @@
     }
 
     function fireShot() {
-      if (state.page !== 9 && state.page !== 10) goPage(9);
+      if (state.page !== 9 && state.page !== 10) goPage(10);
       if (state.reloading) return;
       if (state.mag <= 0) {
-        playTone(220, 'square', 0.05);
+        playTone(220, 'square', 0.07);
         triggerReload();
         return;
       }
 
       const w = WEAPONS[state.weapon] || WEAPONS['AK-47'];
       state.triggerRippleKey++;
-      playTone(w.name === 'AWM' ? 95 : 155, 'sawtooth', 0.1, 0.2);
+      playGunshotSound(w.name);
 
       const frame = document.getElementById('phoneFrame');
       if (frame) {
@@ -1908,7 +1998,7 @@
         });
 
         const d = Math.hypot(best.x, best.y);
-        const delay = Math.max(0.08, d / w.speed);
+        const delay = Math.max(0.06, d / w.speed);
         const rad = (state.azimuth - 90) * Math.PI / 180;
 
         activeProjectiles.push({
@@ -1945,7 +2035,7 @@
 
     function triggerReload() {
       if (state.reloading) return;
-      playTone(340, 'triangle', 0.1);
+      playTone(340, 'triangle', 0.12);
       speakCallout('Reloading');
       if (IS_NATIVE) {
         window.TagZoneNative.reload();
@@ -1956,7 +2046,7 @@
       setTimeout(() => {
         state.reloading = false;
         state.mag = WEAPONS[state.weapon].mag;
-        playTone(640, 'triangle', 0.08);
+        playTone(680, 'triangle', 0.08);
         renderCurrentPage();
       }, 850);
     }
@@ -2015,7 +2105,7 @@
           clearInterval(iv);
           state.countdownVal = 3;
           state.matchActive = true;
-          goPage(9);
+          goPage(10);
         }
       }, 550);
     }
