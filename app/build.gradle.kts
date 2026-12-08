@@ -11,10 +11,10 @@ android {
 
     defaultConfig {
         applicationId = "com.tacticalbr.game"
-        minSdk = 26
-        targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        minSdk = 23
+        targetSdk = 34
+        versionCode = 2
+        versionName = "1.0.1"
     }
 
     buildTypes {
