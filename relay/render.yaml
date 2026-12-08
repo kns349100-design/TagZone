@@ -1,0 +1,10 @@
+# One-click deploy on https://render.com (free plan): New + -> Blueprint -> pick this repo.
+services:
+  - type: web
+    name: tagzone-relay
+    runtime: node
+    rootDir: relay
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /health
