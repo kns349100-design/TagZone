@@ -1,0 +1,2006 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TAG ZONE — Flagship Tactical Remote UI (14 Pages)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #060709;
+      background-image:
+        radial-gradient(circle at 50% -10%, rgba(255, 159, 28, 0.08) 0%, transparent 45%),
+        radial-gradient(circle at 85% 90%, rgba(56, 189, 248, 0.05) 0%, transparent 40%);
+      color: #F8FAFC;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+
+    /* Native Android Full-Screen Mode (hides desktop simulator shell) */
+    body.native-apk header,
+    body.native-apk aside,
+    body.native-apk #barrelBanner,
+    body.native-apk #bottomStepper,
+    body.native-apk #hwVolPlus,
+    body.native-apk #hwVolMinus {
+      display: none !important;
+    }
+    body.native-apk #view-flow {
+      display: block !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      max-width: 100vw !important;
+    }
+    body.native-apk #phoneSection {
+      width: 100vw !important;
+      height: 100vh !important;
+    }
+    body.native-apk #phoneFrame {
+      width: 100vw !important;
+      height: 100vh !important;
+      border-radius: 0 !important;
+      padding: 0 !important;
+      background: #0A0C0F !important;
+      box-shadow: none !important;
+      transform: none !important;
+    }
+    body.native-apk #phoneViewport {
+      border-radius: 0 !important;
+      border: none !important;
+    }
+
+    .screen-bg {
+      background-color: #0A0C0F;
+      background-image:
+        radial-gradient(circle at 50% 0%, rgba(255, 159, 28, 0.055) 0%, transparent 55%),
+        linear-gradient(180deg, rgba(255,255,255,0.015) 0%, transparent 100%);
+    }
+
+    .titanium-chassis {
+      background: linear-gradient(145deg, #272B33 0%, #121418 45%, #1E2229 100%);
+      box-shadow:
+        0 35px 95px rgba(0, 0, 0, 0.92),
+        0 0 0 1px rgba(255, 255, 255, 0.14),
+        inset 0 1px 1px rgba(255, 255, 255, 0.25);
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.45s ease;
+    }
+
+    .card-surface {
+      background-color: rgba(20, 24, 31, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .hairline {
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .glass-sheen::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(115deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0) 42%);
+      pointer-events: none;
+    }
+
+    @keyframes barrelPulse {
+      0%, 100% { transform: translateY(0px); opacity: 1; }
+      50% { transform: translateY(-3.5px); opacity: 0.65; }
+    }
+    .barrel-float { animation: barrelPulse 1.5s ease-in-out infinite; }
+
+    @keyframes laserGlow {
+      0%, 100% { box-shadow: 0 0 12px rgba(255, 159, 28, 0.75); }
+      50% { box-shadow: 0 0 22px rgba(255, 159, 28, 1); }
+    }
+    .laser-emitter { animation: laserGlow 1.8s ease-in-out infinite; }
+
+    @keyframes figureEight {
+      0%   { transform: translate(0px, 0px) rotate(0deg); }
+      25%  { transform: translate(20px, -8px) rotate(24deg); }
+      50%  { transform: translate(0px, 0px) rotate(0deg); }
+      75%  { transform: translate(-20px, 8px) rotate(-24deg); }
+      100% { transform: translate(0px, 0px) rotate(0deg); }
+    }
+    .anim-fig8 { animation: figureEight 2.6s ease-in-out infinite; }
+
+    @keyframes recoilBump {
+      0%   { transform: translateY(0) scale(1); }
+      30%  { transform: translateY(6px) scale(0.992); }
+      100% { transform: translateY(0) scale(1); }
+    }
+    .recoil-bump { animation: recoilBump 0.14s cubic-bezier(0.2, 0.9, 0.3, 1); }
+
+    @keyframes triggerRipple {
+      0%   { transform: scale(0.85); opacity: 0.85; }
+      100% { transform: scale(1.45); opacity: 0; }
+    }
+    .trigger-ripple { animation: triggerRipple 0.45s ease-out forwards; }
+
+    @keyframes crimsonPulse {
+      0%, 100% { box-shadow: inset 0 0 36px rgba(244, 63, 94, 0.35); }
+      50% { box-shadow: inset 0 0 80px rgba(244, 63, 94, 0.75); }
+    }
+    .crimson-vignette { animation: crimsonPulse 1.3s ease-in-out infinite; }
+
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: #0A0C0F; }
+    ::-webkit-scrollbar-thumb { background: #262C36; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP APP BAR -->
+  <header class="sticky top-0 z-50 bg-[#060709]/90 backdrop-blur-md border-b border-white/[0.08] px-4 sm:px-8 py-3">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-xl bg-[#14181F] hairline flex items-center justify-center text-[#FF9F1C] mono font-extrabold text-sm shadow-inner">
+          ▲
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold tracking-tight text-white text-sm sm:text-base">TAG ZONE</span>
+            <span class="mono text-[10px] px-2 py-0.5 rounded-full bg-[#14181F] hairline text-slate-400">PORTRAIT REMOTE OS</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center bg-[#12151C] p-1 rounded-2xl hairline gap-1">
+        <button id="tabFlow" onclick="setMasterTab('flow')"
+          class="px-3.5 sm:px-4 py-1.5 rounded-xl text-xs font-bold tracking-wide transition bg-[#FF9F1C] text-[#0A0C0F]">
+          INTERACTIVE FLOW (14 PAGES)
+        </button>
+        <button id="tabOverview" onclick="setMasterTab('overview')"
+          class="px-3.5 sm:px-4 py-1.5 rounded-xl text-xs font-semibold tracking-wide transition text-slate-300 hover:text-white">
+          ALL 14 PAGES OVERVIEW
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="btnVoice" onclick="toggleVoice()"
+          class="mono text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-[#14181F] hairline text-[#38BDF8] hover:border-white/20 transition">
+          VOICE: ON
+        </button>
+        <button id="btnAudio" onclick="toggleAudio()"
+          class="mono text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-[#14181F] hairline text-[#10B981] hover:border-white/20 transition">
+          SFX: ON
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- TAB 1: INTERACTIVE FLOW -->
+  <main id="view-flow" class="max-w-6xl mx-auto w-full px-4 sm:px-8 py-6 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+
+    <aside class="lg:col-span-4 space-y-4">
+      <div class="card-surface rounded-3xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <span class="mono text-[10px] font-bold tracking-widest text-[#FF9F1C] uppercase">Remote Grip & Barrel</span>
+          <span id="gripPitchBadge" class="mono text-[10px] px-2.5 py-0.5 rounded-full bg-[#38BDF8]/10 text-[#38BDF8] border border-[#38BDF8]/25">60° UPRIGHT</span>
+        </div>
+
+        <div class="flex items-center gap-4">
+          <svg id="gripDiagram" viewBox="0 0 110 135" class="w-20 h-24 shrink-0 transition-transform duration-300">
+            <polygon points="55,34 26,6 84,6" fill="rgba(255, 159, 28, 0.16)" />
+            <path d="M55 6 L63 17 L58.5 17 L58.5 34 L51.5 34 L51.5 17 L47 17 Z" fill="#FF9F1C" />
+            <rect x="33" y="36" width="44" height="84" rx="10" fill="#0A0C0F" stroke="rgba(255,255,255,0.24)" stroke-width="1.5" />
+            <rect x="47" y="40" width="16" height="2.5" rx="1.25" fill="#FF9F1C" />
+            <circle cx="55" cy="78" r="11" fill="rgba(255,159,28,0.12)" stroke="#FF9F1C" stroke-width="1" stroke-dasharray="2 2" />
+            <text x="55" y="80.5" text-anchor="middle" fill="#FF9F1C" font-family="JetBrains Mono, monospace" font-size="6" font-weight="700">TAP</text>
+            <text x="55" y="131" text-anchor="middle" fill="#94A3B8" font-family="JetBrains Mono, monospace" font-size="6.5" font-weight="600">+Y TOP BARREL</text>
+          </svg>
+
+          <div class="space-y-2 text-xs text-slate-300 leading-relaxed">
+            <p><b class="text-white">Hold vertically like a TV remote.</b> The top edge (<span class="text-[#FF9F1C] mono font-semibold">+Y</span>) is your gun barrel.</p>
+            <div class="mono text-[10px] text-slate-400 space-y-0.5">
+              <div>• Flat (~0°): Dim OLED Remote</div>
+              <div>• Upright (&gt;45°): Live GPS Radar</div>
+              <div>• Flick Down: Reload • VOL+: Skill</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-surface rounded-3xl p-4">
+        <div class="flex items-center justify-between mb-2.5 px-1">
+          <span class="mono text-[10px] font-bold tracking-widest text-slate-400 uppercase">Jump To Screen</span>
+          <span class="mono text-[10px] text-slate-500">01 — 14</span>
+        </div>
+        <div id="quickPageGrid" class="grid grid-cols-2 gap-1.5 max-h-[300px] overflow-y-auto pr-1"></div>
+      </div>
+    </aside>
+
+    <!-- CENTER COLUMN -->
+    <section id="phoneSection" class="lg:col-span-5 flex flex-col items-center">
+      <div id="barrelBanner" class="mb-2 flex items-center gap-1.5 mono text-[10px] font-bold tracking-widest text-[#FF9F1C] barrel-float">
+        <span>▲</span>
+        <span>+Y BARREL EMITTER</span>
+        <span>▲</span>
+      </div>
+
+      <div id="phoneFrame" class="titanium-chassis relative w-[375px] h-[780px] max-w-full rounded-[3.1rem] p-3 flex flex-col">
+        <div class="w-full flex items-center justify-center pb-2 pt-0.5">
+          <div class="w-16 h-1.5 rounded-full bg-[#FF9F1C] laser-emitter"></div>
+        </div>
+
+        <button id="hwVolPlus" onclick="triggerQuickAbility()" title="Hardware VOL+ (Activate Ability)"
+          class="hidden sm:flex flex-col items-center justify-center absolute -right-3 top-32 w-2.5 h-14 bg-[#38BDF8] hover:brightness-110 active:translate-x-[-1.5px] rounded-r-md transition shadow-lg">
+        </button>
+        <button id="hwVolMinus" onclick="triggerQuickPing()" title="Hardware VOL- (Mark Tactical Ping)"
+          class="hidden sm:flex flex-col items-center justify-center absolute -right-3 top-50 mt-2 w-2.5 h-14 bg-slate-500 hover:bg-slate-400 active:translate-x-[-1.5px] rounded-r-md transition shadow-lg">
+        </button>
+
+        <div id="phoneViewport" class="relative flex-1 w-full rounded-[2.35rem] overflow-hidden screen-bg hairline glass-sheen flex flex-col"></div>
+
+        <div class="w-full flex justify-center pt-2">
+          <div class="w-24 h-1 rounded-full bg-white/20"></div>
+        </div>
+      </div>
+
+      <div id="bottomStepper" class="mt-4 w-[375px] max-w-full card-surface rounded-2xl p-2 flex items-center justify-between gap-2">
+        <button onclick="stepPage(-1)"
+          class="px-3.5 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-xs font-bold text-slate-200 transition">
+          ← Prev
+        </button>
+        <div id="stepperLabel" class="mono text-[11px] font-bold text-slate-200 text-center truncate px-1">
+          Page 1 of 14: Safety Notice
+        </div>
+        <button onclick="stepPage(1)"
+          class="px-3.5 py-1.5 rounded-xl bg-[#FF9F1C] hover:bg-[#FF9F1C]/90 text-[#0A0C0F] text-xs font-extrabold transition">
+          Next →
+        </button>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN -->
+    <aside class="lg:col-span-3 space-y-4">
+      <div class="card-surface rounded-3xl p-5 space-y-4">
+        <div>
+          <span class="mono text-[10px] font-bold tracking-widest text-[#38BDF8] uppercase">Live Field Simulator</span>
+          <h3 class="text-sm font-bold text-white mt-0.5">Test Aim, Tilt & Ballistics</h3>
+          <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+            Tap inside the phone screen naturally, or trigger sensor & combat events below.
+          </p>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-[#0A0C0F] hairline space-y-2">
+          <div class="flex justify-between mono text-[10px]">
+            <span class="text-slate-400">+Y AZIMUTH</span>
+            <span id="simAzimuthText" class="text-[#FF9F1C] font-bold">018° NNE</span>
+          </div>
+          <input id="simAzimuthSlider" type="range" min="0" max="359" value="18" oninput="updateAzimuth(Number(this.value))"
+            class="w-full accent-[#FF9F1C] h-1.5 bg-slate-800 rounded-lg cursor-pointer" />
+        </div>
+
+        <div class="space-y-2">
+          <button onclick="goPage(state.page === 9 ? 10 : 9)"
+            class="w-full py-2.5 px-3.5 rounded-2xl bg-[#0A0C0F] hover:bg-white/[0.04] hairline text-xs font-semibold text-slate-200 flex items-center justify-between transition">
+            <span>📐 Tilt: Flat (0°) / Upright (60°)</span>
+            <span class="mono text-[10px] text-[#38BDF8]">P09 / P10</span>
+          </button>
+
+          <button onclick="toggleScope()"
+            class="w-full py-2.5 px-3.5 rounded-2xl bg-[#0A0C0F] hover:bg-white/[0.04] hairline text-xs font-semibold text-slate-200 flex items-center justify-between transition">
+            <span>🔭 Toggle ADS Scope</span>
+            <span id="simScopeBadge" class="mono text-[10px] text-slate-400">OFF</span>
+          </button>
+
+          <button onclick="fireShot()"
+            class="w-full py-3 px-4 rounded-2xl bg-[#FF9F1C] hover:bg-[#FF9F1C]/90 text-[#0A0C0F] font-extrabold text-xs tracking-wide transition active:scale-[0.98]">
+            🔥 FIRE (+Y BARREL)
+          </button>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="triggerReload()"
+              class="py-2.5 px-2 rounded-2xl bg-[#0A0C0F] hover:bg-white/[0.04] hairline text-[11px] font-semibold text-slate-300 transition">
+              ↻ Flick Reload
+            </button>
+            <button onclick="simulateIncomingHit()"
+              class="py-2.5 px-2 rounded-2xl bg-[#0A0C0F] hover:bg-[#F43F5E]/10 hairline text-[11px] font-semibold text-[#F43F5E] transition">
+              💥 Take Hit
+            </button>
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-white/[0.08] flex items-center justify-between text-xs">
+          <span class="text-slate-400">Operator Settings</span>
+          <button onclick="openSettingsOverlay()" class="mono text-[11px] font-bold text-[#FF9F1C] hover:underline">Open ⚙</button>
+        </div>
+      </div>
+    </aside>
+
+  </main>
+
+  <!-- TAB 2: OVERVIEW -->
+  <section id="view-overview" class="hidden max-w-7xl mx-auto w-full px-4 sm:px-8 py-8 space-y-6">
+    <div class="card-surface rounded-3xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <span class="mono text-[10px] font-bold tracking-widest text-[#FF9F1C] uppercase">Complete 14-Screen Blueprint</span>
+        <h2 class="text-lg sm:text-xl font-extrabold text-white mt-0.5">All 14 Vertical Pages (9:19.5)</h2>
+        <p class="text-xs text-slate-400 mt-1">Click any page card to open and interact with it inside the live titanium remote.</p>
+      </div>
+      <div class="mono text-[11px] text-slate-400 bg-[#0A0C0F] px-3.5 py-2 rounded-2xl hairline">
+        3–4 Elements Max Per Screen • Zero Clutter
+      </div>
+    </div>
+
+    <div id="overviewGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"></div>
+  </section>
+
+  <!-- SETTINGS OVERLAY -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm card-surface rounded-3xl p-6 space-y-5 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="mono text-[10px] text-[#FF9F1C] uppercase tracking-widest">Preferences</span>
+          <h3 class="text-base font-extrabold text-white">Operator Settings</h3>
+        </div>
+        <button onclick="closeSettingsOverlay()" class="w-8 h-8 rounded-full bg-white/[0.06] text-slate-300 text-xs font-bold">✕</button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div class="p-3 rounded-2xl bg-[#0A0C0F] hairline flex items-center justify-between">
+          <span class="text-slate-400">Callsign</span>
+          <input type="text" value="Kamlesh" oninput="updatePlayerName(this.value)"
+            class="w-28 bg-transparent text-right font-bold text-white outline-none" />
+        </div>
+
+        <div class="p-3 rounded-2xl bg-[#0A0C0F] hairline flex items-center justify-between">
+          <span class="text-slate-400">Haptic Feedback</span>
+          <button onclick="state.haptics = !state.haptics; this.textContent = state.haptics ? 'ON' : 'OFF'; this.className = state.haptics ? 'mono font-bold text-[#10B981]' : 'mono font-bold text-slate-500'"
+            class="mono font-bold text-[#10B981]">ON</button>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-[#0A0C0F] hairline flex items-center justify-between">
+          <span class="text-slate-400">Debug Hit Toast</span>
+          <button onclick="state.debugToast = !state.debugToast; this.textContent = state.debugToast ? 'ON' : 'OFF'; renderCurrentPage();"
+            class="mono font-bold text-[#38BDF8]">ON</button>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-[#0A0C0F] hairline space-y-1">
+          <div class="mono text-[10px] text-slate-400">HIT CIRCLE RADIUS PRESETS</div>
+          <div class="mono text-[10px] text-slate-300">Easy: 1.6x • Normal: 1.0x • Hard: 0.6x</div>
+        </div>
+      </div>
+
+      <button onclick="closeSettingsOverlay()"
+        class="w-full py-3 rounded-2xl bg-[#FF9F1C] text-[#0A0C0F] font-extrabold text-xs tracking-wide">
+        SAVE & CLOSE
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 0. NATIVE ANDROID KOTLIN BRIDGE DETECTION & HOOKS
+    // =========================================================================
+    const IS_NATIVE = typeof window.TagZoneNative !== 'undefined';
+    if (IS_NATIVE) {
+      document.body.classList.add('native-apk');
+    }
+
+    const MODE_TO_ENUM = {
+      '1v1 DUEL': 'DUEL_1V1',
+      '2v2 SQUAD': 'SQUAD_2V2',
+      'TEAM ELIMINATION': 'ELIMINATION',
+      'DEATHMATCH (20)': 'DEATHMATCH',
+      'BATTLE ROYALE': 'BATTLE_ROYALE',
+      'CUSTOM RULES': 'CUSTOM'
+    };
+
+    const ABILITY_TO_ENUM = {
+      'Medic Aura': 'MEDIC_AURA',
+      'Kinetic Shield': 'KINETIC_SHIELD',
+      'EMP Jammer': 'EMP_JAMMER',
+      'Radar Pulse': 'RADAR_PULSE'
+    };
+
+    const ENUM_TO_ABILITY = {
+      'MEDIC_AURA': 'Medic Aura',
+      'KINETIC_SHIELD': 'Kinetic Shield',
+      'EMP_JAMMER': 'EMP Jammer',
+      'RADAR_PULSE': 'Radar Pulse'
+    };
+
+    window.onNativeInit = function(jsonStr) {
+      try {
+        const info = JSON.parse(jsonStr);
+        state.selfPlayerId = info.playerId;
+        state.localIp = info.localIp;
+      } catch (e) {}
+    };
+
+    window.onNativeTelemetry = function(jsonStr) {
+      try {
+        const t = JSON.parse(jsonStr);
+        state.azimuth = Math.round(t.azimuth || 0);
+        state.pitch = t.pitch || 0;
+        state.adsActive = !!t.ads;
+
+        // Auto tilt switching during active match (Flat ~0° <-> Upright >45°)
+        if (state.matchActive && (state.page === 9 || state.page === 10)) {
+          if (state.pitch > 45 && state.page === 9) {
+            goPage(10);
+          } else if (state.pitch < 20 && state.page === 10) {
+            goPage(9);
+          }
+        }
+        if (state.page === 6 || state.page === 10) {
+          renderCurrentPage();
+        }
+      } catch (e) {}
+    };
+
+    window.onNativeHitResult = function(jsonStr) {
+      try {
+        const res = JSON.parse(jsonStr);
+        state.hitFeedback = {
+          hit: res.hit,
+          text: res.hit
+            ? `HIT -${res.damageDealt} · ${Math.round(res.distance)}m`
+            : `MISS ${Number(res.missMeters).toFixed(1)}m / R ${Number(res.radius).toFixed(1)}m`,
+          ts: Date.now()
+        };
+        if (res.hit) {
+          playTone(980, 'sine', 0.08, 0.2);
+          speakCallout('Target hit');
+        }
+        renderCurrentPage();
+      } catch (e) {}
+    };
+
+    window.onNativeHardwareBtn = function(btn) {
+      if (btn === 'VOL_PLUS') {
+        speakCallout(`${state.ability} active`);
+        state.hitFeedback = { hit: true, text: `${state.ability.toUpperCase()} ACTIVE`, ts: Date.now() };
+      } else if (btn === 'VOL_MINUS') {
+        state.hitFeedback = { hit: true, text: `PING MARKED AT ${state.azimuth}°`, ts: Date.now() };
+      }
+      renderCurrentPage();
+    };
+
+    window.onNativeGameState = function(jsonStr) {
+      try {
+        const sync = JSON.parse(jsonStr);
+        state.roomCode = sync.roomCode || state.roomCode;
+        state.zoneRadius = Math.round(sync.config?.initialZoneRadiusM || state.zoneRadius);
+        state.lootOn = sync.config?.lootEnabled ?? state.lootOn;
+        state.startHp = sync.config?.startingHp || state.startHp;
+        state.difficulty = sync.config?.difficulty || state.difficulty;
+        state.killFeed = sync.killFeed || [];
+
+        const selfId = state.selfPlayerId || (IS_NATIVE ? window.TagZoneNative.getSelfPlayerId() : null);
+        const me = (sync.players || []).find(p => p.id === selfId);
+
+        if (sync.players && sync.players.length > 0) {
+          state.players = sync.players.map(p => ({
+            id: p.id,
+            name: p.name,
+            team: p.team === 'SOLO' ? 'ALPHA' : p.team,
+            acc: `${Math.round(p.accuracyM || 5)}m`,
+            self: p.id === selfId,
+            hp: p.hp,
+            armor: p.armor,
+            kills: p.kills,
+            damageDealt: p.damageDealt,
+            status: p.status
+          }));
+        }
+
+        if (me) {
+          state.hp = me.hp;
+          state.armor = me.armor;
+          state.kills = me.kills;
+          state.mag = me.magAmmo;
+          state.spare = me.spareAmmo;
+          state.weapon = WEAPONS[me.weaponId] ? me.weaponId : 'AK-47';
+          state.ability = ENUM_TO_ABILITY[me.ability] || state.ability;
+          state.reloading = (me.reloadingUntilMs || 0) > Date.now();
+
+          // Convert real GPS lat/lng of other players to relative (x, y) meters for Radar Canvas
+          if (me.lat !== 0 && me.lng !== 0) {
+            const R = 6371000;
+            const dLatRad = Math.PI / 180;
+            const cosLat = Math.cos(me.lat * dLatRad);
+
+            radarTargets.length = 0;
+            sync.players.forEach(other => {
+              if (other.id === me.id || other.lat === 0) return;
+              const dx = (other.lng - me.lng) * dLatRad * R * cosLat;
+              const dy = (other.lat - me.lat) * dLatRad * R;
+              radarTargets.push({
+                id: other.id,
+                name: other.name,
+                team: other.team === me.team ? 'ALPHA' : 'BRAVO',
+                x: dx,
+                y: dy,
+                vx: 0,
+                vy: 0,
+                hp: other.hp,
+                acc: other.accuracyM || 4
+              });
+            });
+
+            if (sync.loot) {
+              radarLoot.length = 0;
+              sync.loot.forEach(item => {
+                const dx = (item.lng - me.lng) * dLatRad * R * cosLat;
+                const dy = (item.lat - me.lat) * dLatRad * R;
+                radarLoot.push({ x: dx, y: dy, type: item.type, active: true });
+              });
+            }
+          }
+
+          if (me.status === 'KNOCKED' && state.page !== 12) {
+            goPage(12);
+          } else if (me.status === 'DEAD' && sync.phase === 'IN_MATCH' && state.page !== 13) {
+            goPage(13);
+          }
+        }
+
+        if (sync.phase === 'COUNTDOWN' && state.page !== 8) {
+          goPage(8);
+        } else if (sync.phase === 'IN_MATCH') {
+          state.matchActive = true;
+          if (state.page === 7 || state.page === 8) {
+            goPage(9);
+          }
+        } else if (sync.phase === 'RESULT' && state.page !== 14) {
+          state.matchActive = false;
+          goPage(14);
+        }
+
+        renderCurrentPage();
+      } catch (e) {}
+    };
+
+    // =========================================================================
+    // 1. DATA MODELS & APPLICATION STATE
+    // =========================================================================
+    const PAGES = [
+      { num: 1,  title: 'Safety Notice',       caption: 'First-run outdoor safety gate before entering arena.' },
+      { num: 2,  title: 'Home Hub',            caption: 'Operator LVL 4 badge & 4 spacious navigation pills.' },
+      { num: 3,  title: 'Select Game Mode',    caption: 'Clean cards for 1v1, 2v2, Elimination, DM, BR & Custom.' },
+      { num: 4,  title: 'Custom & Arena Setup',caption: 'Hit difficulty, safe zone radius, loot & starting HP.' },
+      { num: 5,  title: 'Join Friends',        caption: '4-digit auto-join boxes, QR & hotspot rooms.' },
+      { num: 6,  title: 'Compass Calibration', caption: 'Figure-8 tilt animation with live compass degrees.' },
+      { num: 7,  title: 'Match Lobby',         caption: 'Room code, tap-to-swap Alpha vs Bravo teams & GPS dots.' },
+      { num: 8,  title: 'Countdown (3-2-1-GO)',caption: 'Bold sync timer with TV-remote posture reminder.' },
+      { num: 9,  title: 'Remote Gun Mode',     caption: 'Flat hold (~0°): 75% dimmed OLED, giant trigger & HP.' },
+      { num: 10, title: 'Tactical Radar HUD',  caption: 'Upright (>45°): Live GPS radar, bullet travel & ADS.' },
+      { num: 11, title: 'Weapon & Ability',    caption: '5 weapons with stat bars + 4 abilities (25s cooldown).' },
+      { num: 12, title: 'Knocked / Revive',    caption: '30s bleed-out ring & 2m teammate hold-to-revive.' },
+      { num: 13, title: 'Spectator View',      caption: 'Live radar feed following surviving squadmate.' },
+      { num: 14, title: 'Match Result & XP',   caption: 'Victory/Defeat summary, scoreboard & +85 XP bar.' }
+    ];
+
+    const WEAPONS = {
+      'AK-47': { name: 'AK-47', mode: 'AUTO',   dmg: 25, mag: 30, spare: 120, rangeM: 50,  rWeapon: 5.0, speed: 80,  dmgPct: 55, rngPct: 55, spdPct: 55 },
+      'AWM':   { name: 'AWM',   mode: 'SINGLE', dmg: 90, mag: 5,  spare: 20,  rangeM: 100, rWeapon: 3.5, speed: 150, dmgPct: 95, rngPct: 100,spdPct: 100 },
+      'M4A1':  { name: 'M4A1',  mode: 'AUTO',   dmg: 22, mag: 30, spare: 120, rangeM: 55,  rWeapon: 5.0, speed: 85,  dmgPct: 50, rngPct: 60, spdPct: 60 },
+      'MP40':  { name: 'MP40',  mode: 'AUTO',   dmg: 18, mag: 32, spare: 128, rangeM: 35,  rWeapon: 6.0, speed: 70,  dmgPct: 42, rngPct: 38, spdPct: 48 },
+      'M1887': { name: 'M1887', mode: 'SINGLE', dmg: 85, mag: 2,  spare: 16,  rangeM: 15,  rWeapon: 8.0, speed: 50,  dmgPct: 92, rngPct: 20, spdPct: 35 }
+    };
+
+    const ABILITIES = [
+      { name: 'Medic Aura',     desc: '+50 HP over 5s (3m)',  color: '#10B981' },
+      { name: 'Kinetic Shield', desc: '-50% damage for 6s',   color: '#38BDF8' },
+      { name: 'EMP Jammer',     desc: 'Jam enemies 15m (4s)', color: '#F43F5E' },
+      { name: 'Radar Pulse',    desc: 'Audio proximity beep', color: '#FF9F1C' }
+    ];
+
+    const state = {
+      page: 1,
+      selfPlayerId: null,
+      localIp: '192.168.43.1',
+      matchActive: false,
+      audioOn: true,
+      voiceOn: true,
+      haptics: true,
+      debugToast: true,
+      playerName: 'Kamlesh',
+      selectedMode: '1v1 DUEL',
+      difficulty: 'NORMAL',
+      zoneRadius: 120,
+      lootOn: true,
+      startHp: 100,
+      joinCode: ['', '', '', ''],
+      showIpInput: false,
+      hostIp: '192.168.43.1',
+      roomCode: '4829',
+      lobbyToast: null,
+      killFeed: [],
+      players: [
+        { id: 'p1', name: 'Kamlesh', team: 'ALPHA', acc: '3m', self: true, kills: 3, damageDealt: 340 },
+        { id: 'p2', name: 'Aryan',   team: 'ALPHA', acc: '5m', self: false, kills: 2, damageDealt: 210 },
+        { id: 'p3', name: 'Rohan',   team: 'BRAVO', acc: '4m', self: false, kills: 1, damageDealt: 155 },
+        { id: 'p4', name: 'Vikram',  team: 'BRAVO', acc: '7m', self: false, kills: 0, damageDealt: 80 }
+      ],
+      countdownVal: 3,
+      weapon: 'AK-47',
+      ability: 'Medic Aura',
+      abilityCooldown: 0,
+      mag: 30,
+      spare: 120,
+      hp: 100,
+      armor: 50,
+      kills: 0,
+      azimuth: 18,
+      pitch: 60,
+      adsActive: false,
+      reloading: false,
+      triggerRippleKey: 0,
+      hitFeedback: null,
+      bleedSec: 28,
+      spectateIndex: 0
+    };
+
+    const radarTargets = [
+      { id: 'r1', name: 'Rohan',  team: 'BRAVO', x: 8,   y: 22, vx: 0.9,  vy: 0.2,  hp: 100, acc: 3.5 },
+      { id: 'r2', name: 'Vikram', team: 'BRAVO', x: -18, y: 15, vx: -0.5, vy: -0.7, hp: 80,  acc: 4.5 },
+      { id: 'a1', name: 'Aryan',  team: 'ALPHA', x: -11, y: -9, vx: 0.3,  vy: 0.4,  hp: 90,  acc: 3.0 }
+    ];
+
+    const radarLoot = [
+      { x: 12, y: -12, type: 'MED', active: true },
+      { x: -14, y: 4,  type: 'ARM', active: true }
+    ];
+
+    const activeProjectiles = [];
+
+    // =========================================================================
+    // 2. AUDIO & VOICE
+    // =========================================================================
+    let actx = null;
+    function playTone(freq, type = 'sine', duration = 0.07, gainVal = 0.14) {
+      if (!state.audioOn) return;
+      try {
+        if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = actx.createOscillator();
+        const gain = actx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, actx.currentTime);
+        gain.gain.setValueAtTime(gainVal, actx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(actx.destination);
+        osc.start();
+        osc.stop(actx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function speakCallout(text) {
+      if (!state.voiceOn || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = 1.15;
+        u.pitch = 0.95;
+        u.volume = 0.7;
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    function toggleAudio() {
+      state.audioOn = !state.audioOn;
+      const btn = document.getElementById('btnAudio');
+      btn.textContent = state.audioOn ? 'SFX: ON' : 'SFX: OFF';
+      btn.className = state.audioOn
+        ? 'mono text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-[#14181F] hairline text-[#10B981]'
+        : 'mono text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-[#14181F] hairline text-slate-500';
+    }
+
+    function toggleVoice() {
+      state.voiceOn = !state.voiceOn;
+      const btn = document.getElementById('btnVoice');
+      btn.textContent = state.voiceOn ? 'VOICE: ON' : 'VOICE: OFF';
+      btn.className = state.voiceOn
+        ? 'mono text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-[#14181F] hairline text-[#38BDF8]'
+        : 'mono text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-[#14181F] hairline text-slate-500';
+    }
+
+    // =========================================================================
+    // 3. HIT-CIRCLE BALLISTICS ENGINE (Local Preview / Fallback)
+    // =========================================================================
+    function signedAngleDiff(a, b) {
+      return ((a - b + 540) % 360) - 180;
+    }
+
+    function getDiffMultiplier() {
+      if (state.difficulty === 'EASY') return 1.6;
+      if (state.difficulty === 'HARD') return 0.6;
+      return 1.0;
+    }
+
+    function computeHitCircle(thetaDeg, weapon, target) {
+      const d = Math.hypot(target.x, target.y);
+      const bearing = ((Math.atan2(target.x, target.y) * 180 / Math.PI) + 360) % 360;
+      const err = Math.abs(signedAngleDiff(bearing, thetaDeg));
+      const stanceFactor = state.adsActive ? 0.7 : 1.0;
+      const R = Math.max(2.0, Math.min(12.0, weapon.rWeapon * getDiffMultiplier() * stanceFactor + 0.25 * (3.0 + target.acc)));
+      const maxRange = state.adsActive ? weapon.rangeM * 1.15 : weapon.rangeM;
+
+      if (err >= 90) return { hit: false, missMeters: d, radius: R, distance: d };
+      const missMeters = d * Math.sin(err * Math.PI / 180);
+      const hit = d <= maxRange && missMeters <= R;
+      return { hit, missMeters, radius: R, distance: d };
+    }
+
+    // =========================================================================
+    // 4. ALL 14 PAGE RENDERERS
+    // =========================================================================
+    function renderPageHTML(pageNum, isLive = true) {
+      const w = WEAPONS[state.weapon] || WEAPONS['AK-47'];
+
+      switch (pageNum) {
+        case 1:
+          return `
+            <div class="w-full h-full p-6 flex flex-col justify-between">
+              <div class="flex items-center justify-between mono text-[10px] text-slate-500">
+                <span>TAG ZONE OS</span>
+                <span>01 / 14</span>
+              </div>
+
+              <div class="card-surface rounded-3xl p-6 space-y-5">
+                <div class="flex items-center justify-between">
+                  <div class="w-11 h-11 rounded-2xl bg-[#F43F5E]/15 border border-[#F43F5E]/30 flex items-center justify-center text-[#F43F5E] font-extrabold text-lg">
+                    !
+                  </div>
+                  <span class="mono text-[9px] px-2.5 py-1 rounded-full bg-[#F43F5E]/10 text-[#F43F5E] border border-[#F43F5E]/25">OUTDOOR PROTOCOL</span>
+                </div>
+                <div class="space-y-1.5">
+                  <span class="mono text-[10px] font-bold tracking-widest text-[#F43F5E] uppercase">Field Safety Notice</span>
+                  <h2 class="text-xl font-extrabold text-white tracking-tight">Play Safe Outdoors</h2>
+                </div>
+                <ul class="space-y-3 text-xs text-slate-300 leading-relaxed">
+                  <li class="flex gap-2.5">
+                    <span class="text-[#FF9F1C] font-bold">•</span>
+                    <span>Play only in open parks or fields, well away from roads and traffic.</span>
+                  </li>
+                  <li class="flex gap-2.5">
+                    <span class="text-[#F43F5E] font-bold">•</span>
+                    <span><b class="text-white">Never point at non-players.</b> Holding a phone vertically like a gun can alarm passersby.</span>
+                  </li>
+                </ul>
+              </div>
+
+              <button ${isLive ? `onclick="playTone(620,'sine',0.07); speakCallout('Safety verified'); goPage(2)"` : ''}
+                class="w-full py-4 rounded-2xl bg-[#F43F5E] hover:bg-[#F43F5E]/90 text-white font-extrabold text-xs tracking-widest uppercase transition shadow-lg shadow-[#F43F5E]/20">
+                I UNDERSTAND
+              </button>
+            </div>
+          `;
+
+        case 2:
+          return `
+            <div class="w-full h-full p-6 flex flex-col justify-between">
+              <div class="card-surface rounded-2xl p-3.5 flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-[#FF9F1C] text-[#0A0C0F] flex flex-col items-center justify-center mono font-extrabold shrink-0">
+                  <span class="text-[8px] leading-none">LVL</span>
+                  <span class="text-sm leading-none">4</span>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="flex justify-between items-center">
+                    <span class="text-xs font-bold text-white truncate">${state.playerName}</span>
+                    <span class="mono text-[10px] text-[#FF9F1C]">340 / 500 XP</span>
+                  </div>
+                  <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden mt-1.5">
+                    <div class="h-full bg-[#FF9F1C] rounded-full" style="width: 68%"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="my-auto text-center space-y-2.5">
+                <div class="mx-auto w-14 h-14 rounded-3xl bg-[#FF9F1C]/10 border border-[#FF9F1C]/30 flex items-center justify-center text-[#FF9F1C] text-2xl font-black">
+                  ▲
+                </div>
+                <h1 class="text-3xl font-extrabold tracking-tight text-white">TAG <span class="text-[#FF9F1C]">ZONE</span></h1>
+                <p class="mono text-[10px] tracking-widest text-slate-400 uppercase">GPS Laser Remote</p>
+              </div>
+
+              <div class="space-y-2.5">
+                <button ${isLive ? `onclick="onHostMatchClicked()"` : ''}
+                  class="w-full py-3.5 px-5 rounded-full bg-[#FF9F1C] hover:bg-[#FF9F1C]/90 text-[#0A0C0F] font-extrabold text-xs tracking-wider flex items-center justify-between transition shadow-lg shadow-[#FF9F1C]/15">
+                  <span>HOST MATCH</span>
+                  <span>→</span>
+                </button>
+
+                <button ${isLive ? `onclick="playTone(540,'sine',0.06); goPage(5)"` : ''}
+                  class="w-full py-3.5 px-5 rounded-full card-surface hover:border-white/20 text-[#38BDF8] font-bold text-xs tracking-wider flex items-center justify-between transition">
+                  <span>JOIN FRIENDS</span>
+                  <span class="mono text-[10px] text-slate-400">CODE / QR</span>
+                </button>
+
+                <button ${isLive ? `onclick="onStartTrainingClicked()"` : ''}
+                  class="w-full py-3.5 px-5 rounded-full card-surface hover:border-white/20 text-[#10B981] font-bold text-xs tracking-wider flex items-center justify-between transition">
+                  <span>TRAINING</span>
+                  <span class="mono text-[10px] text-slate-400">15m BOT</span>
+                </button>
+
+                <div class="grid grid-cols-2 gap-2.5 pt-1">
+                  <button ${isLive ? `onclick="goPage(11)"` : ''}
+                    class="py-3 rounded-full card-surface hover:border-white/20 text-slate-200 font-bold text-[11px] tracking-wider">
+                    LOADOUT
+                  </button>
+                  <button ${isLive ? `onclick="openSettingsOverlay()"` : ''}
+                    class="py-3 rounded-full card-surface hover:border-white/20 text-slate-200 font-bold text-[11px] tracking-wider">
+                    SETTINGS
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+
+        case 3:
+          const modes = [
+            { id: '1v1 DUEL',         sub: '2 Players • First to 5' },
+            { id: '2v2 SQUAD',        sub: '4 Players • Tactical Duo' },
+            { id: 'TEAM ELIMINATION', sub: 'Last squad standing' },
+            { id: 'DEATHMATCH (20)',  sub: '20 Kills • 5s Respawn' },
+            { id: 'BATTLE ROYALE',    sub: 'Shrinking safe zone + Loot' },
+            { id: 'CUSTOM RULES',     sub: 'Configure HP, radius & loot' }
+          ];
+          return `
+            <div class="w-full h-full p-5 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <button ${isLive ? `onclick="goPage(2)"` : ''} class="mono text-xs text-slate-400 hover:text-white">← Back</button>
+                <span class="mono text-[11px] font-bold tracking-wider text-white">SELECT MODE</span>
+                <span class="w-8"></span>
+              </div>
+
+              <div class="space-y-2 my-auto">
+                ${modes.map(m => `
+                  <button ${isLive ? `onclick="state.selectedMode='${m.id}'; pushNativeConfig(); playTone(580,'sine',0.06); goPage(4)"` : ''}
+                    class="w-full p-3.5 rounded-2xl text-left flex items-center justify-between transition ${state.selectedMode === m.id ? 'bg-[#FF9F1C]/15 border border-[#FF9F1C]' : 'card-surface hover:border-white/20'}">
+                    <div>
+                      <div class="text-xs font-extrabold ${state.selectedMode === m.id ? 'text-[#FF9F1C]' : 'text-white'}">${m.id}</div>
+                      <div class="text-[11px] text-slate-400 mt-0.5">${m.sub}</div>
+                    </div>
+                    <span class="mono text-xs ${state.selectedMode === m.id ? 'text-[#FF9F1C]' : 'text-slate-500'}">→</span>
+                  </button>
+                `).join('')}
+              </div>
+
+              <div class="mono text-center text-[10px] text-slate-500">TAP ANY MODE TO CONFIGURE</div>
+            </div>
+          `;
+
+        case 4:
+          return `
+            <div class="w-full h-full p-5 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <button ${isLive ? `onclick="goPage(3)"` : ''} class="mono text-xs text-slate-400 hover:text-white">← Mode</button>
+                <span class="mono text-[11px] font-bold text-[#FF9F1C]">${state.selectedMode}</span>
+                <span class="w-8"></span>
+              </div>
+
+              <div class="space-y-3 my-auto">
+                <div class="card-surface rounded-2xl p-3.5 space-y-2">
+                  <div class="flex justify-between mono text-[10px]">
+                    <span class="text-slate-400">HIT RADIUS PRESET</span>
+                    <span class="text-[#38BDF8] font-bold">${state.difficulty}</span>
+                  </div>
+                  <div class="grid grid-cols-3 gap-1.5">
+                    ${[['EASY','1.6x'],['NORMAL','1.0x'],['HARD','0.6x']].map(([d, mult]) => `
+                      <button ${isLive ? `onclick="state.difficulty='${d}'; pushNativeConfig(); playTone(560,'sine',0.04); renderCurrentPage()"` : ''}
+                        class="py-2 rounded-xl mono text-[10px] font-bold transition ${state.difficulty===d ? 'bg-[#38BDF8] text-[#0A0C0F]' : 'bg-[#0A0C0F] text-slate-400 hairline'}">
+                        ${d} ${mult}
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <div class="card-surface rounded-2xl p-3.5 space-y-2">
+                  <div class="flex justify-between mono text-[10px]">
+                    <span class="text-slate-400">SAFE ZONE RADIUS</span>
+                    <span class="text-[#FF9F1C] font-bold">${state.zoneRadius}m</span>
+                  </div>
+                  <input type="range" min="50" max="300" step="10" value="${state.zoneRadius}"
+                    ${isLive ? `oninput="state.zoneRadius=Number(this.value); pushNativeConfig(); renderCurrentPage()"` : ''}
+                    class="w-full accent-[#FF9F1C] h-1.5 bg-slate-800 rounded-lg cursor-pointer" />
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                  <button ${isLive ? `onclick="state.lootOn=!state.lootOn; pushNativeConfig(); playTone(600,'sine',0.04); renderCurrentPage()"` : ''}
+                    class="card-surface rounded-2xl p-3.5 text-left space-y-1">
+                    <div class="mono text-[10px] text-slate-400">LOOT CRATES</div>
+                    <div class="text-xs font-extrabold ${state.lootOn ? 'text-[#10B981]' : 'text-slate-500'}">${state.lootOn ? 'ENABLED (12)' : 'OFF'}</div>
+                  </button>
+
+                  <button ${isLive ? `onclick="state.startHp = state.startHp===100 ? 150 : 100; state.hp=state.startHp; pushNativeConfig(); playTone(600,'sine',0.04); renderCurrentPage()"` : ''}
+                    class="card-surface rounded-2xl p-3.5 text-left space-y-1">
+                    <div class="mono text-[10px] text-slate-400">STARTING HP</div>
+                    <div class="text-xs font-extrabold text-white">${state.startHp} HP + 50 ARM</div>
+                  </button>
+                </div>
+              </div>
+
+              <button ${isLive ? `onclick="pushNativeConfig(); playTone(680,'sine',0.08); goPage(6)"` : ''}
+                class="w-full py-4 rounded-2xl bg-[#FF9F1C] hover:bg-[#FF9F1C]/90 text-[#0A0C0F] font-extrabold text-xs tracking-widest uppercase transition">
+                CREATE ROOM →
+              </button>
+            </div>
+          `;
+
+        case 5:
+          return `
+            <div class="w-full h-full p-5 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <button ${isLive ? `onclick="goPage(2)"` : ''} class="mono text-xs text-slate-400 hover:text-white">← Home</button>
+                <span class="mono text-[11px] font-bold text-[#38BDF8]">JOIN FRIENDS</span>
+                <span class="w-8"></span>
+              </div>
+
+              <div class="space-y-3.5 my-auto">
+                <div class="card-surface rounded-3xl p-4 space-y-3">
+                  <div class="flex justify-between mono text-[10px]">
+                    <span class="text-slate-400">ENTER 4-DIGIT CODE</span>
+                    <span class="text-[#10B981]">AUTO-JOINS</span>
+                  </div>
+                  <div class="grid grid-cols-4 gap-2.5">
+                    ${state.joinCode.map((digit, i) => `
+                      <input id="joinDigit_${i}" type="tel" maxlength="1" value="${digit}" placeholder="${i===3 ? '9' : ''}"
+                        ${isLive ? `oninput="handleJoinDigit(${i}, this.value)"` : ''}
+                        class="h-14 rounded-2xl bg-[#0A0C0F] border ${i===3 ? 'border-[#38BDF8]' : 'border-white/10'} text-center mono text-xl font-extrabold text-white outline-none focus:border-[#FF9F1C]" />
+                    `).join('')}
+                  </div>
+                </div>
+
+                <div class="card-surface rounded-3xl p-4 space-y-2.5">
+                  <div class="flex justify-between mono text-[10px]">
+                    <span class="text-slate-400">HOTSPOT GATEWAY</span>
+                    <span class="text-[#10B981]">● WI-FI DIRECT</span>
+                  </div>
+                  <div class="p-3 rounded-2xl bg-[#0A0C0F] hairline flex items-center justify-between">
+                    <div>
+                      <div class="text-xs font-bold text-white">Host IP: <span class="mono text-[#FF9F1C]">${state.hostIp}</span></div>
+                      <div class="mono text-[10px] text-slate-400">Enter host's 4-digit room code above</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="card-surface rounded-2xl p-3">
+                  <button ${isLive ? `onclick="state.showIpInput=!state.showIpInput; renderCurrentPage()"` : ''}
+                    class="w-full flex items-center justify-between mono text-[10px] text-slate-400">
+                    <span>CHANGE HOST IP</span>
+                    <span>${state.showIpInput ? '▲' : '▼'}</span>
+                  </button>
+                  ${state.showIpInput ? `
+                    <div class="flex gap-2 mt-2.5">
+                      <input type="text" value="${state.hostIp}" oninput="state.hostIp=this.value" class="flex-1 px-3 py-2 rounded-xl bg-[#0A0C0F] hairline mono text-xs text-white outline-none" />
+                      <button ${isLive ? `onclick="connectWithCurrentCode()"` : ''} class="px-3.5 py-2 rounded-xl bg-[#38BDF8] text-[#0A0C0F] mono text-[10px] font-extrabold">JOIN</button>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+
+              <div class="mono text-center text-[10px] text-slate-500">CONNECT TO HOST WI-FI HOTSPOT</div>
+            </div>
+          `;
+
+        case 6:
+          return `
+            <div class="w-full h-full p-6 flex flex-col justify-between text-center">
+              <div class="mono text-[10px] font-bold tracking-widest text-slate-400 uppercase">Sensor Alignment</div>
+
+              <div class="my-auto space-y-6">
+                <div class="mx-auto w-32 h-32 rounded-full card-surface flex items-center justify-center relative">
+                  <div class="anim-fig8 w-9 h-14 rounded-xl bg-[#0A0C0F] border-2 border-[#38BDF8] flex flex-col items-center pt-1">
+                    <div class="w-3 h-0.5 bg-[#FF9F1C] rounded-full"></div>
+                  </div>
+                </div>
+
+                <div class="space-y-1.5">
+                  <div class="mono text-2xl font-extrabold text-[#38BDF8]">${String(state.azimuth).padStart(3,'0')}° NNE</div>
+                  <h2 class="text-base font-extrabold text-white">Tilt Phone in a Figure-8</h2>
+                  <p class="text-xs text-slate-400 max-w-[230px] mx-auto leading-relaxed">
+                    Aligns the <span class="text-[#FF9F1C] font-semibold">+Y top edge</span> barrel with magnetic north.
+                  </p>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5">
+                <button ${isLive ? `onclick="goPage(7)"` : ''}
+                  class="py-3.5 rounded-2xl card-surface text-slate-300 font-bold text-xs">
+                  SKIP
+                </button>
+                <button ${isLive ? `onclick="playTone(720,'sine',0.07); goPage(7)"` : ''}
+                  class="py-3.5 rounded-2xl bg-[#10B981] text-[#0A0C0F] font-extrabold text-xs">
+                  READY →
+                </button>
+              </div>
+            </div>
+          `;
+
+        case 7:
+          const alphaPlayers = state.players.filter(p => p.team === 'ALPHA');
+          const bravoPlayers = state.players.filter(p => p.team === 'BRAVO');
+          const validTeams = alphaPlayers.length > 0 && bravoPlayers.length > 0;
+          return `
+            <div class="w-full h-full p-5 flex flex-col justify-between">
+              <div class="card-surface rounded-2xl p-3 flex items-center justify-between">
+                <div>
+                  <div class="mono text-[9px] text-slate-400">ROOM CODE • IP ${state.localIp}</div>
+                  <div class="mono text-base font-extrabold text-[#FF9F1C] tracking-widest">${state.roomCode}</div>
+                </div>
+                <button ${isLive ? `onclick="playTone(760,'sine',0.06); state.lobbyToast='COPIED'; renderCurrentPage(); setTimeout(()=>{state.lobbyToast=null; renderCurrentPage();},1500)"` : ''}
+                  class="px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] mono text-[10px] font-bold text-white">
+                  ${state.lobbyToast || 'SHARE'}
+                </button>
+              </div>
+
+              <div class="my-auto space-y-2.5">
+                <div class="mono text-center text-[10px] text-slate-400">TAP ANY PLAYER TO SWAP TEAM</div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div class="card-surface rounded-2xl p-3 space-y-2 border-t-2 border-t-[#38BDF8]">
+                    <div class="mono text-[10px] font-extrabold text-[#38BDF8]">ALPHA (${alphaPlayers.length})</div>
+                    <div class="space-y-1.5">
+                      ${alphaPlayers.map(p => `
+                        <button ${isLive ? `onclick="swapPlayerTeam('${p.id || p.name}')"` : ''}
+                          class="w-full p-2.5 rounded-xl bg-[#0A0C0F] hairline text-left flex items-center justify-between hover:border-white/20 transition">
+                          <span class="text-xs font-bold text-white truncate">${p.name}</span>
+                          <span class="mono text-[9px] text-[#10B981]">● ${p.acc}</span>
+                        </button>
+                      `).join('')}
+                    </div>
+                  </div>
+
+                  <div class="card-surface rounded-2xl p-3 space-y-2 border-t-2 border-t-[#F43F5E]">
+                    <div class="mono text-[10px] font-extrabold text-[#F43F5E]">BRAVO (${bravoPlayers.length})</div>
+                    <div class="space-y-1.5">
+                      ${bravoPlayers.map(p => `
+                        <button ${isLive ? `onclick="swapPlayerTeam('${p.id || p.name}')"` : ''}
+                          class="w-full p-2.5 rounded-xl bg-[#0A0C0F] hairline text-left flex items-center justify-between hover:border-white/20 transition">
+                          <span class="text-xs font-bold text-white truncate">${p.name}</span>
+                          <span class="mono text-[9px] text-[#10B981]">● ${p.acc}</span>
+                        </button>
+                      `).join('')}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <button ${isLive && validTeams ? `onclick="startCountdownSequence()"` : ''}
+                class="w-full py-4 rounded-2xl ${validTeams ? 'bg-[#10B981] hover:bg-[#10B981]/90 text-[#0A0C0F]' : 'bg-slate-800 text-slate-500 cursor-not-allowed'} font-extrabold text-xs tracking-widest uppercase transition">
+                ${validTeams ? 'START MATCH →' : 'NEED BOTH TEAMS'}
+              </button>
+            </div>
+          `;
+
+        case 8:
+          return `
+            <div class="w-full h-full p-6 flex flex-col items-center justify-between text-center bg-[#07080B]">
+              <div class="flex items-center gap-1.5 mono text-[10px] font-bold text-[#FF9F1C] barrel-float">
+                <span>▲</span>
+                <span>TOP EDGE FIRES</span>
+                <span>▲</span>
+              </div>
+
+              <div class="my-auto space-y-5">
+                <div class="mx-auto w-32 h-32 rounded-full border-2 border-[#FF9F1C] flex items-center justify-center shadow-[0_0_40px_rgba(255,159,28,0.2)]">
+                  <span class="mono text-6xl font-extrabold text-[#FF9F1C]">${state.countdownVal}</span>
+                </div>
+                <div class="space-y-1.5">
+                  <h2 class="text-base font-extrabold text-white">Hold Flat Like a TV Remote</h2>
+                  <p class="text-xs text-slate-400 max-w-[220px] mx-auto">
+                    Point the top edge forward. Weapons unlock at <b class="text-white">GO</b>.
+                  </p>
+                </div>
+              </div>
+
+              <div class="mono text-[10px] text-slate-500">SYNCING WITH HOST SERVER</div>
+            </div>
+          `;
+
+        case 9:
+          const hasRecentHit = state.hitFeedback && (Date.now() - state.hitFeedback.ts < 1800);
+          return `
+            <div ${isLive ? `onclick="fireShot()"` : ''}
+              class="w-full h-full p-5 flex flex-col justify-between bg-[#040507] cursor-pointer relative">
+              <div class="flex items-center justify-between">
+                <span class="mono text-[10px] text-slate-500">FLAT REMOTE (~0°) • OLED DIM</span>
+                <button ${isLive ? `onclick="event.stopPropagation(); goPage(10)"` : ''}
+                  class="mono text-[10px] px-2.5 py-1 rounded-full card-surface text-[#38BDF8]">
+                  RADAR →
+                </button>
+              </div>
+
+              <div class="my-auto flex flex-col items-center justify-center text-center space-y-4">
+                <div class="relative w-44 h-44 rounded-full border ${hasRecentHit ? (state.hitFeedback.hit ? 'border-[#10B981] bg-[#10B981]/10' : 'border-[#F43F5E] bg-[#F43F5E]/10') : 'border-white/10 bg-[#0A0C0F]'} flex flex-col items-center justify-center transition-all">
+                  ${state.triggerRippleKey > 0 ? `<div key="${state.triggerRippleKey}" class="absolute inset-0 rounded-full border-2 border-[#FF9F1C] trigger-ripple pointer-events-none"></div>` : ''}
+                  <span class="mono text-[10px] font-bold tracking-widest ${hasRecentHit ? (state.hitFeedback.hit ? 'text-[#10B981]' : 'text-[#F43F5E]') : 'text-[#FF9F1C]'}">
+                    ${state.reloading ? 'RELOADING...' : (hasRecentHit ? (state.hitFeedback.hit ? 'TARGET HIT' : 'MISSED') : 'TAP ANYWHERE')}
+                  </span>
+                  <span class="mono text-4xl font-extrabold text-white mt-1">${state.mag}</span>
+                  <span class="mono text-[10px] text-slate-500">/ ${state.spare}</span>
+                </div>
+
+                <div class="h-7 flex items-center justify-center">
+                  ${hasRecentHit ? `
+                    <div class="px-3.5 py-1 rounded-full mono text-[11px] font-bold ${state.hitFeedback.hit ? 'bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/30' : 'bg-[#F43F5E]/15 text-[#F43F5E] border border-[#F43F5E]/30'}">
+                      ${state.hitFeedback.text}
+                    </div>
+                  ` : `<span class="mono text-[10px] text-slate-600">POINT +Y TOP EDGE & TAP</span>`}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div class="card-surface rounded-2xl p-3.5 space-y-1.5">
+                  <div class="flex justify-between mono text-[10px] text-[#38BDF8]">
+                    <span>ARMOR</span><span>${state.armor}</span>
+                  </div>
+                  <div class="w-full h-1 bg-[#0A0C0F] rounded-full overflow-hidden">
+                    <div class="h-full bg-[#38BDF8]" style="width:${(state.armor/50)*100}%"></div>
+                  </div>
+                  <div class="flex justify-between mono text-xs font-extrabold text-white pt-0.5">
+                    <span>HP</span><span class="text-[#10B981]">${state.hp}</span>
+                  </div>
+                  <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden">
+                    <div class="h-full bg-[#10B981]" style="width:${Math.min(100,(state.hp/state.startHp)*100)}%"></div>
+                  </div>
+                </div>
+
+                <div class="card-surface rounded-2xl p-3.5 flex flex-col justify-between text-right">
+                  <div class="mono text-xs font-extrabold text-[#FF9F1C]">${w.name}</div>
+                  <div class="mono text-[10px] text-slate-400">${w.mode} • ${w.rangeM}m</div>
+                  <div class="mono text-[10px] font-bold text-[#38BDF8]">VOL+ ${state.ability.split(' ')[0].toUpperCase()}</div>
+                </div>
+              </div>
+            </div>
+          `;
+
+        case 10:
+          const toastActive = state.debugToast && state.hitFeedback && (Date.now() - state.hitFeedback.ts < 2500);
+          const topFeed = state.killFeed.length > 0 ? state.killFeed[state.killFeed.length - 1] : `${state.playerName} [${w.name}] READY`;
+          return `
+            <div class="w-full h-full p-4 flex flex-col justify-between">
+              <div class="space-y-1.5">
+                <div class="card-surface rounded-2xl px-3.5 py-2 flex items-center justify-between mono text-[11px]">
+                  <span class="text-slate-400">ZONE ${state.zoneRadius}m</span>
+                  <span class="text-[#FF9F1C] font-extrabold">▲ ${String(state.azimuth).padStart(3,'0')}°</span>
+                  <span class="text-white font-bold">KILLS: ${state.kills}</span>
+                </div>
+                <div class="flex justify-between items-center px-1 mono text-[9px] text-slate-400">
+                  <span class="truncate max-w-[200px]">${topFeed}</span>
+                  <button ${isLive ? `onclick="goPage(9)"` : ''} class="text-[#FF9F1C] font-bold">FLAT REMOTE →</button>
+                </div>
+              </div>
+
+              <div class="my-auto flex flex-col items-center justify-center relative">
+                <div class="relative w-[262px] h-[262px] rounded-full bg-[#0F131A] hairline shadow-2xl overflow-hidden flex items-center justify-center">
+                  <canvas id="${isLive ? 'gpsRadarCanvas' : ''}" class="w-full h-full block cursor-crosshair"></canvas>
+                  ${!isLive ? renderPreviewRadarSVG() : ''}
+                </div>
+
+                <div class="mt-2.5 h-6 flex items-center justify-center">
+                  ${toastActive ? `
+                    <span class="px-3 py-0.5 rounded-full mono text-[10px] font-bold ${state.hitFeedback.hit ? 'bg-[#10B981]/15 text-[#10B981]' : 'bg-[#F43F5E]/15 text-[#F43F5E]'}">
+                      ${state.hitFeedback.text}
+                    </span>
+                  ` : `
+                    <span class="mono text-[10px] text-slate-400">
+                      ${state.adsActive ? 'SCOPED (0.7x RADIUS)' : 'POINT +Y BARREL • TAP FIRE'}
+                    </span>
+                  `}
+                </div>
+              </div>
+
+              <div class="space-y-2">
+                <div class="card-surface rounded-2xl px-3.5 py-2.5 flex items-center justify-between mono">
+                  <div class="flex items-center gap-3">
+                    <span class="text-xs font-extrabold text-[#10B981]">${state.hp} HP</span>
+                    <span class="text-[11px] font-bold text-[#38BDF8]">${state.armor} ARM</span>
+                  </div>
+                  <div class="text-xs font-extrabold text-white">
+                    <span class="text-[#FF9F1C]">${w.name}</span> ${state.mag}/${state.spare}
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2 mono text-[10px] font-extrabold">
+                  <button ${isLive ? `onclick="toggleScope()"` : ''}
+                    class="py-3 rounded-2xl ${state.adsActive ? 'bg-[#38BDF8] text-[#0A0C0F]' : 'card-surface text-[#38BDF8]'}">
+                    ADS ${state.adsActive ? 'ON' : 'OFF'}
+                  </button>
+                  <button ${isLive ? `onclick="fireShot()"` : ''}
+                    class="py-3 rounded-2xl bg-[#FF9F1C] text-[#0A0C0F]">
+                    FIRE ▲
+                  </button>
+                  <button ${isLive ? `onclick="triggerReload()"` : ''}
+                    class="py-3 rounded-2xl card-surface text-slate-200">
+                    RELOAD
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+
+        case 11:
+          return `
+            <div class="w-full h-full p-5 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <button ${isLive ? `onclick="goPage(2)"` : ''} class="mono text-xs text-slate-400 hover:text-white">← Back</button>
+                <span class="mono text-[11px] font-bold text-white">LOADOUT & SKILL</span>
+                <span class="w-8"></span>
+              </div>
+
+              <div class="card-surface rounded-3xl p-4 space-y-3">
+                <div class="grid grid-cols-5 gap-1">
+                  ${Object.keys(WEAPONS).map(k => `
+                    <button ${isLive ? `onclick="selectGun('${k}')"` : ''}
+                      class="py-1.5 rounded-xl mono text-[9px] font-extrabold transition ${state.weapon===k ? 'bg-[#FF9F1C] text-[#0A0C0F]' : 'bg-[#0A0C0F] text-slate-400 hairline'}">
+                      ${k}
+                    </button>
+                  `).join('')}
+                </div>
+
+                <div class="space-y-2 pt-1 mono text-[10px]">
+                  <div>
+                    <div class="flex justify-between text-slate-400 mb-1"><span>DAMAGE</span><span class="text-white">${w.dmg}</span></div>
+                    <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden"><div class="h-full bg-[#FF9F1C] transition-all duration-300" style="width:${w.dmgPct}%"></div></div>
+                  </div>
+                  <div>
+                    <div class="flex justify-between text-slate-400 mb-1"><span>RANGE</span><span class="text-white">${w.rangeM}m</span></div>
+                    <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden"><div class="h-full bg-[#38BDF8] transition-all duration-300" style="width:${w.rngPct}%"></div></div>
+                  </div>
+                  <div>
+                    <div class="flex justify-between text-slate-400 mb-1"><span>HIT RADIUS</span><span class="text-[#10B981]">${w.rWeapon.toFixed(1)}m</span></div>
+                    <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden"><div class="h-full bg-[#10B981] transition-all duration-300" style="width:${(w.rWeapon/8)*100}%"></div></div>
+                  </div>
+                  <div>
+                    <div class="flex justify-between text-slate-400 mb-1"><span>BULLET SPEED</span><span class="text-slate-200">${w.speed} m/s</span></div>
+                    <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden"><div class="h-full bg-slate-300 transition-all duration-300" style="width:${w.spdPct}%"></div></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="space-y-2">
+                <div class="flex justify-between mono text-[10px] px-1">
+                  <span class="text-slate-400">ABILITY (VOL+)</span>
+                  <span class="text-[#38BDF8]">25s COOLDOWN</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  ${ABILITIES.map(ab => `
+                    <button ${isLive ? `onclick="selectAbility('${ab.name}')"` : ''}
+                      class="p-3 rounded-2xl text-left transition ${state.ability===ab.name ? 'bg-[#14181F] border border-[#38BDF8]' : 'card-surface hover:border-white/20'}">
+                      <div class="text-xs font-bold text-white">${ab.name}</div>
+                      <div class="text-[10px] text-slate-400 mt-0.5">${ab.desc}</div>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          `;
+
+        case 12:
+          return `
+            <div class="w-full h-full p-6 flex flex-col justify-between text-center bg-[#12090C] crimson-vignette">
+              <div class="mono text-[10px] font-bold tracking-widest text-[#F43F5E] uppercase">0 HP • Weapons Locked</div>
+
+              <div class="my-auto space-y-5">
+                <div class="mx-auto w-32 h-32 rounded-full border-4 border-[#F43F5E] border-t-white/10 flex flex-col items-center justify-center">
+                  <span class="mono text-3xl font-extrabold text-[#F43F5E]">${state.bleedSec}s</span>
+                  <span class="mono text-[9px] text-slate-400 mt-0.5">BLEED OUT</span>
+                </div>
+
+                <div class="space-y-1.5">
+                  <h2 class="text-2xl font-extrabold text-white tracking-tight">DOWNED</h2>
+                  <p class="text-xs text-slate-300 max-w-[230px] mx-auto leading-relaxed">
+                    Teammate within <b class="text-white">2m</b> holds screen for <b class="text-[#10B981]">4s</b> to revive.
+                  </p>
+                </div>
+              </div>
+
+              <button ${isLive ? `onpointerdown="if(IS_NATIVE) window.TagZoneNative.reviveTick(true)" onpointerup="if(IS_NATIVE) window.TagZoneNative.reviveTick(false)" onclick="if(!IS_NATIVE){state.hp=50; state.bleedSec=30; playTone(780,'sine',0.1); speakCallout('Revived'); goPage(10)}"` : ''}
+                class="w-full py-4 rounded-2xl bg-[#10B981] hover:bg-[#10B981]/90 text-[#0A0C0F] font-extrabold text-xs tracking-wider uppercase transition">
+                HOLD TO REVIVE TEAMMATE
+              </button>
+            </div>
+          `;
+
+        case 13:
+          const mates = state.players.filter(p => !p.self && p.status !== 'DEAD');
+          const curMate = mates.length > 0 ? mates[state.spectateIndex % mates.length] : { name: 'ARYAN', team: 'ALPHA', hp: 85, armor: 40 };
+          return `
+            <div class="w-full h-full p-5 flex flex-col justify-between">
+              <div class="card-surface rounded-2xl px-4 py-2.5 flex items-center justify-between mono text-[10px]">
+                <span class="text-[#38BDF8] font-bold">SPECTATING: ${curMate.name.toUpperCase()} · ${curMate.team}</span>
+                <span class="text-slate-400">LIVE</span>
+              </div>
+
+              <div class="my-auto flex flex-col items-center space-y-4">
+                <div class="w-52 h-52 rounded-full bg-[#0F131A] hairline flex items-center justify-center relative">
+                  <div class="absolute inset-6 rounded-full hairline"></div>
+                  <div class="absolute inset-14 rounded-full hairline"></div>
+                  <div class="w-0 h-0 border-l-[7px] border-l-transparent border-r-[7px] border-r-transparent border-b-[14px] border-b-[#38BDF8]"></div>
+                  <div class="absolute top-10 right-14 w-2.5 h-2.5 rounded-full bg-[#F43F5E]"></div>
+                </div>
+
+                <div class="mono text-xs text-slate-300">
+                  <span class="text-[#10B981] font-bold">${curMate.hp ?? 85} HP</span> • <span class="text-[#38BDF8] font-bold">${curMate.armor ?? 40} ARMOR</span>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5">
+                <button ${isLive ? `onclick="state.spectateIndex++; renderCurrentPage()"` : ''}
+                  class="py-3.5 rounded-2xl card-surface text-xs font-bold text-slate-200">
+                  ← PREV
+                </button>
+                <button ${isLive ? `onclick="state.spectateIndex++; renderCurrentPage()"` : ''}
+                  class="py-3.5 rounded-2xl card-surface text-xs font-bold text-slate-200">
+                  NEXT →
+                </button>
+              </div>
+            </div>
+          `;
+
+        case 14:
+          const sortedPlayers = [...state.players].sort((a, b) => (b.kills || 0) - (a.kills || 0));
+          return `
+            <div class="w-full h-full p-5 flex flex-col justify-between">
+              <div class="text-center space-y-1 pt-1">
+                <span class="mono text-[10px] font-bold tracking-widest text-[#10B981] uppercase">${state.selectedMode}</span>
+                <h2 class="text-3xl font-extrabold tracking-tight text-white">VICTORY</h2>
+              </div>
+
+              <div class="card-surface rounded-3xl overflow-hidden my-auto">
+                <div class="grid grid-cols-12 px-4 py-2.5 bg-[#0A0C0F] mono text-[10px] text-slate-400 border-b border-white/[0.08]">
+                  <div class="col-span-6">PLAYER</div>
+                  <div class="col-span-3 text-center">KILLS</div>
+                  <div class="col-span-3 text-right">DAMAGE</div>
+                </div>
+                <div class="divide-y divide-white/[0.06] text-xs">
+                  ${sortedPlayers.map(p => `
+                    <div class="grid grid-cols-12 px-4 py-3 ${p.self ? 'bg-[#FF9F1C]/10' : ''}">
+                      <div class="col-span-6 font-bold ${p.self ? 'text-white' : 'text-slate-300'}">${p.name}</div>
+                      <div class="col-span-3 text-center mono font-bold ${p.self ? 'text-[#FF9F1C]' : 'text-slate-300'}">${p.kills ?? 0}</div>
+                      <div class="col-span-3 text-right mono font-bold text-white">${p.damageDealt ?? 0}</div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div class="space-y-3">
+                <div class="card-surface rounded-2xl p-3.5 space-y-1.5">
+                  <div class="flex justify-between mono text-[10px]">
+                    <span class="text-slate-400">MATCH XP EARNED</span>
+                    <span class="text-[#10B981] font-extrabold">+85 XP</span>
+                  </div>
+                  <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden">
+                    <div class="h-full bg-[#10B981] rounded-full" style="width: 85%"></div>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                  <button ${isLive ? `onclick="state.matchActive=false; goPage(2)"` : ''}
+                    class="py-3.5 rounded-2xl card-surface text-xs font-bold text-slate-200">
+                    HOME
+                  </button>
+                  <button ${isLive ? `onclick="state.matchActive=false; goPage(7)"` : ''}
+                    class="py-3.5 rounded-2xl bg-[#FF9F1C] text-[#0A0C0F] text-xs font-extrabold">
+                    REMATCH
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+      }
+    }
+
+    function renderPreviewRadarSVG() {
+      return `
+        <svg viewBox="0 0 240 240" class="w-full h-full">
+          <circle cx="120" cy="120" r="105" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+          <circle cx="120" cy="120" r="70" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+          <circle cx="120" cy="120" r="35" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+          <circle cx="120" cy="120" r="92" fill="none" stroke="#38BDF8" stroke-width="1.2" stroke-dasharray="4 3" />
+          <polygon points="120,120 96,18 144,18" fill="rgba(255,159,28,0.18)" />
+          <line x1="120" y1="120" x2="120" y2="18" stroke="#FF9F1C" stroke-width="1.5" />
+          <circle cx="132" cy="64" r="5" fill="#F43F5E" />
+          <circle cx="92" cy="144" r="4.5" fill="#38BDF8" />
+          <rect x="148" y="96" width="6" height="6" rx="1.5" fill="#10B981" />
+          <polygon points="120,111 114,126 120,122 126,126" fill="#FF9F1C" />
+        </svg>
+      `;
+    }
+
+    // =========================================================================
+    // 5. LIVE 60FPS CANVAS GPS RADAR (PAGE 10)
+    // =========================================================================
+    let radarLoopId = null;
+    let lastTime = performance.now();
+    let sweepAngle = 0;
+
+    function startRadarEngine() {
+      if (radarLoopId) cancelAnimationFrame(radarLoopId);
+      lastTime = performance.now();
+      const tick = (now) => {
+        const dt = Math.min(0.1, (now - lastTime) / 1000);
+        lastTime = now;
+        stepSimulation(dt);
+        drawRadarCanvas();
+        radarLoopId = requestAnimationFrame(tick);
+      };
+      radarLoopId = requestAnimationFrame(tick);
+    }
+
+    function stepSimulation(dt) {
+      sweepAngle = (sweepAngle + 110 * dt) % 360;
+
+      if (!IS_NATIVE) {
+        radarTargets.forEach(t => {
+          t.x += t.vx * dt;
+          t.y += t.vy * dt;
+          if (Math.abs(t.x) > 32) t.vx *= -1;
+          if (Math.abs(t.y) > 32) t.vy *= -1;
+        });
+      }
+
+      for (let i = activeProjectiles.length - 1; i >= 0; i--) {
+        const p = activeProjectiles[i];
+        p.elapsed += dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.elapsed >= p.delay) {
+          if (!IS_NATIVE) {
+            const res = computeHitCircle(p.theta, p.weapon, p.target);
+            if (res.hit) {
+              state.kills++;
+              state.hitFeedback = {
+                hit: true,
+                text: `HIT -${p.weapon.dmg} · ${Math.round(res.distance)}m`,
+                ts: Date.now()
+              };
+              playTone(980, 'sine', 0.08, 0.2);
+              speakCallout('Target hit');
+            } else {
+              state.hitFeedback = {
+                hit: false,
+                text: `MISS ${res.missMeters.toFixed(1)}m / R ${res.radius.toFixed(1)}m`,
+                ts: Date.now()
+              };
+            }
+            if (state.page === 9 || state.page === 10) renderCurrentPage();
+          }
+          activeProjectiles.splice(i, 1);
+        }
+      }
+    }
+
+    function drawRadarCanvas() {
+      const canvas = document.getElementById('gpsRadarCanvas');
+      if (!canvas) return;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width) return;
+      if (canvas.width !== Math.round(rect.width * dpr)) {
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+      }
+
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      const W = rect.width;
+      const H = rect.height;
+      const cx = W / 2;
+      const cy = H / 2;
+      const maxM = 40;
+      const scale = (W * 0.45) / maxM;
+
+      ctx.clearRect(0, 0, W, H);
+
+      [15, 30, 40].forEach(r => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * scale, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      });
+
+      const zonePx = Math.min(W * 0.46, (state.zoneRadius / 3.2) * scale);
+      ctx.beginPath();
+      ctx.arc(cx, cy, zonePx, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const sweepRad = (sweepAngle - 90) * Math.PI / 180;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, W * 0.46, sweepRad - 0.35, sweepRad);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.06)';
+      ctx.fill();
+
+      const w = WEAPONS[state.weapon] || WEAPONS['AK-47'];
+      const stanceFactor = state.adsActive ? 0.7 : 1.0;
+      const effR = Math.max(2, Math.min(12, w.rWeapon * getDiffMultiplier() * stanceFactor + 1.6));
+      const effRange = Math.min(maxM, state.adsActive ? w.rangeM * 1.15 : w.rangeM);
+      const azRad = (state.azimuth - 90) * Math.PI / 180;
+      const coneHalf = Math.atan2(effR, Math.max(8, effRange));
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, effRange * scale, azRad - coneHalf, azRad + coneHalf);
+      ctx.closePath();
+      ctx.fillStyle = state.adsActive ? 'rgba(56, 189, 248, 0.22)' : 'rgba(255, 159, 28, 0.18)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(azRad) * effRange * scale, cy + Math.sin(azRad) * effRange * scale);
+      ctx.strokeStyle = state.adsActive ? '#38BDF8' : '#FF9F1C';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      if (state.lootOn) {
+        radarLoot.forEach(l => {
+          if (!l.active) return;
+          ctx.fillStyle = '#10B981';
+          ctx.fillRect(cx + l.x * scale - 3, cy - l.y * scale - 3, 6, 6);
+        });
+      }
+
+      radarTargets.forEach(t => {
+        const tx = cx + t.x * scale;
+        const ty = cy - t.y * scale;
+        const isEnemy = t.team === 'BRAVO';
+
+        if (isEnemy) {
+          const check = computeHitCircle(state.azimuth, w, t);
+          if (check.hit) {
+            ctx.beginPath();
+            ctx.arc(tx, ty, check.radius * scale * 0.45, 0, Math.PI * 2);
+            ctx.strokeStyle = '#10B981';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
+        }
+
+        ctx.beginPath();
+        ctx.arc(tx, ty, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = isEnemy ? '#F43F5E' : '#38BDF8';
+        ctx.fill();
+
+        ctx.fillStyle = '#E2E8F0';
+        ctx.font = '600 8px "Inter", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(t.name, tx, ty - 7);
+      });
+
+      activeProjectiles.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(cx + p.x * scale, cy - p.y * scale, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#FF9F1C';
+        ctx.fill();
+      });
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(state.azimuth * Math.PI / 180);
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(5, 5);
+      ctx.lineTo(0, 2.5);
+      ctx.lineTo(-5, 5);
+      ctx.closePath();
+      ctx.fillStyle = '#FF9F1C';
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+
+      if (!canvas.dataset.bound && !IS_NATIVE) {
+        canvas.dataset.bound = '1';
+        const handleAim = (ev) => {
+          const r = canvas.getBoundingClientRect();
+          const px = ev.touches ? ev.touches[0].clientX : ev.clientX;
+          const py = ev.touches ? ev.touches[0].clientY : ev.clientY;
+          const dx = px - (r.left + r.width / 2);
+          const dy = (r.top + r.height / 2) - py;
+          const deg = ((Math.atan2(dx, dy) * 180 / Math.PI) + 360) % 360;
+          updateAzimuth(Math.round(deg));
+        };
+        let down = false;
+        canvas.addEventListener('mousedown', e => { down = true; handleAim(e); });
+        window.addEventListener('mousemove', e => { if (down) handleAim(e); });
+        window.addEventListener('mouseup', () => { down = false; });
+        canvas.addEventListener('touchstart', e => { down = true; handleAim(e); }, { passive: true });
+        canvas.addEventListener('touchmove', e => { if (down) handleAim(e); }, { passive: true });
+        canvas.addEventListener('touchend', () => { down = false; });
+      }
+    }
+
+    // =========================================================================
+    // 6. CONNECTED ACTIONS (NATIVE KOTLIN + SIMULATOR FALLBACK)
+    // =========================================================================
+    function onHostMatchClicked() {
+      playTone(540, 'sine', 0.06);
+      if (IS_NATIVE) {
+        try {
+          const res = JSON.parse(window.TagZoneNative.hostMatch(state.playerName));
+          state.roomCode = res.roomCode;
+          state.localIp = res.hostIp;
+          state.selfPlayerId = res.playerId;
+        } catch (e) {}
+      }
+      goPage(3);
+    }
+
+    function onStartTrainingClicked() {
+      playTone(620, 'sine', 0.06);
+      speakCallout('Training range active');
+      state.matchActive = true;
+      if (IS_NATIVE) {
+        window.TagZoneNative.startTraining(state.playerName);
+      }
+      goPage(10);
+    }
+
+    function pushNativeConfig() {
+      if (!IS_NATIVE) return;
+      const enumMode = MODE_TO_ENUM[state.selectedMode] || 'DUEL_1V1';
+      window.TagZoneNative.selectModeAndConfig(
+        enumMode,
+        state.difficulty,
+        Number(state.zoneRadius),
+        Boolean(state.lootOn),
+        Number(state.startHp)
+      );
+    }
+
+    function connectWithCurrentCode() {
+      const code = state.joinCode.join('');
+      if (IS_NATIVE && code.length === 4) {
+        window.TagZoneNative.joinMatch(state.hostIp, code, state.playerName);
+      }
+      speakCallout('Connected to room');
+      goPage(6);
+    }
+
+    function updatePlayerName(val) {
+      state.playerName = val || 'Kamlesh';
+      if (IS_NATIVE) window.TagZoneNative.setPlayerName(state.playerName);
+      renderCurrentPage();
+    }
+
+    function goPage(num) {
+      state.page = Math.max(1, Math.min(14, num));
+      renderCurrentPage();
+      updateStepperAndGrip();
+    }
+
+    function stepPage(delta) {
+      let next = state.page + delta;
+      if (next > 14) next = 1;
+      if (next < 1) next = 14;
+      goPage(next);
+    }
+
+    function updateStepperAndGrip() {
+      const info = PAGES[state.page - 1];
+      const lbl = document.getElementById('stepperLabel');
+      if (lbl) lbl.textContent = `Page ${info.num} of 14: ${info.title}`;
+
+      const isFlat = state.page === 9;
+      const badge = document.getElementById('gripPitchBadge');
+      const svg = document.getElementById('gripDiagram');
+      const chassis = document.getElementById('phoneFrame');
+
+      if (!IS_NATIVE && badge && svg && chassis) {
+        if (isFlat) {
+          badge.textContent = '0° FLAT REMOTE';
+          badge.className = 'mono text-[10px] px-2.5 py-0.5 rounded-full bg-[#FF9F1C]/15 text-[#FF9F1C] border border-[#FF9F1C]/30';
+          svg.style.transform = 'perspective(260px) rotateX(34deg)';
+          chassis.style.transform = 'perspective(1100px) rotateX(14deg) scale(0.985)';
+        } else {
+          badge.textContent = '60° UPRIGHT';
+          badge.className = 'mono text-[10px] px-2.5 py-0.5 rounded-full bg-[#38BDF8]/10 text-[#38BDF8] border border-[#38BDF8]/25';
+          svg.style.transform = 'perspective(260px) rotateX(0deg)';
+          chassis.style.transform = 'perspective(1100px) rotateX(0deg) scale(1)';
+        }
+      }
+
+      document.querySelectorAll('.quick-pg-btn').forEach(btn => {
+        const p = Number(btn.dataset.p);
+        btn.className = p === state.page
+          ? 'quick-pg-btn p-2 rounded-xl bg-[#FF9F1C] text-[#0A0C0F] mono text-[10px] font-extrabold text-left truncate'
+          : 'quick-pg-btn p-2 rounded-xl bg-[#0A0C0F] hover:bg-white/[0.05] hairline text-slate-300 mono text-[10px] font-semibold text-left truncate';
+      });
+    }
+
+    function renderCurrentPage() {
+      const vp = document.getElementById('phoneViewport');
+      if (!vp) return;
+      vp.innerHTML = renderPageHTML(state.page, true);
+      if (state.page === 10) drawRadarCanvas();
+    }
+
+    function handleJoinDigit(idx, val) {
+      state.joinCode[idx] = val.slice(-1);
+      playTone(620 + idx * 40, 'sine', 0.05);
+      if (val && idx < 3) {
+        const nextInput = document.getElementById(`joinDigit_${idx + 1}`);
+        if (nextInput) nextInput.focus();
+      }
+      if (state.joinCode.every(d => d.length === 1)) {
+        connectWithCurrentCode();
+      }
+    }
+
+    function updateAzimuth(deg) {
+      state.azimuth = ((deg % 360) + 360) % 360;
+      if (IS_NATIVE) window.TagZoneNative.setAzimuth(state.azimuth);
+      const slider = document.getElementById('simAzimuthSlider');
+      if (slider) slider.value = state.azimuth;
+      const dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+      const dir = dirs[Math.round(state.azimuth / 22.5) % 16];
+      const txt = document.getElementById('simAzimuthText');
+      if (txt) txt.textContent = `${String(state.azimuth).padStart(3,'0')}° ${dir}`;
+      if (state.page === 6 || state.page === 10) renderCurrentPage();
+    }
+
+    function toggleScope() {
+      state.adsActive = !state.adsActive;
+      if (IS_NATIVE) window.TagZoneNative.toggleAds(state.adsActive);
+      const badge = document.getElementById('simScopeBadge');
+      if (badge) {
+        badge.textContent = state.adsActive ? 'ON (0.7x)' : 'OFF';
+        badge.className = state.adsActive ? 'mono text-[10px] text-[#38BDF8] font-bold' : 'mono text-[10px] text-slate-400';
+      }
+      playTone(state.adsActive ? 740 : 480, 'sine', 0.05);
+      renderCurrentPage();
+    }
+
+    function selectGun(key) {
+      state.weapon = key;
+      state.mag = WEAPONS[key].mag;
+      state.spare = WEAPONS[key].spare;
+      if (IS_NATIVE) {
+        window.TagZoneNative.selectLoadout(key, ABILITY_TO_ENUM[state.ability] || 'MEDIC_AURA');
+      }
+      playTone(620, 'sine', 0.05);
+      renderCurrentPage();
+    }
+
+    function selectAbility(abilityName) {
+      state.ability = abilityName;
+      if (IS_NATIVE) {
+        window.TagZoneNative.selectLoadout(state.weapon, ABILITY_TO_ENUM[abilityName] || 'MEDIC_AURA');
+      }
+      playTone(640, 'sine', 0.06);
+      renderCurrentPage();
+    }
+
+    function fireShot() {
+      if (state.page !== 9 && state.page !== 10) goPage(9);
+      if (state.reloading) return;
+      if (state.mag <= 0) {
+        playTone(220, 'square', 0.05);
+        triggerReload();
+        return;
+      }
+
+      const w = WEAPONS[state.weapon] || WEAPONS['AK-47'];
+      state.triggerRippleKey++;
+      playTone(w.name === 'AWM' ? 95 : 155, 'sawtooth', 0.1, 0.2);
+
+      const frame = document.getElementById('phoneFrame');
+      if (frame) {
+        frame.classList.remove('recoil-bump');
+        void frame.offsetWidth;
+        frame.classList.add('recoil-bump');
+      }
+
+      if (IS_NATIVE) {
+        window.TagZoneNative.fire();
+      } else {
+        state.mag--;
+      }
+
+      const enemies = radarTargets.filter(t => t.team === 'BRAVO');
+      if (enemies.length > 0) {
+        let best = enemies[0];
+        let bestScore = Infinity;
+        enemies.forEach(e => {
+          const res = computeHitCircle(state.azimuth, w, e);
+          const score = res.missMeters / res.radius;
+          if (score < bestScore) { bestScore = score; best = e; }
+        });
+
+        const d = Math.hypot(best.x, best.y);
+        const delay = Math.max(0.08, d / w.speed);
+        const rad = (state.azimuth - 90) * Math.PI / 180;
+
+        activeProjectiles.push({
+          x: 0,
+          y: 0,
+          vx: Math.cos(rad) * w.speed,
+          vy: -Math.sin(rad) * w.speed,
+          target: best,
+          weapon: w,
+          theta: state.azimuth,
+          elapsed: 0,
+          delay
+        });
+      }
+
+      renderCurrentPage();
+    }
+
+    function simulateIncomingHit() {
+      playTone(130, 'sawtooth', 0.14, 0.24);
+      if (state.armor > 0) {
+        state.armor = Math.max(0, state.armor - 25);
+      } else {
+        state.hp = Math.max(0, state.hp - 35);
+      }
+      if (state.hp === 0) {
+        speakCallout('You are down');
+        goPage(12);
+      } else {
+        state.hitFeedback = { hit: false, text: 'TAKING FIRE! -25 ARMOR', ts: Date.now() };
+        renderCurrentPage();
+      }
+    }
+
+    function triggerReload() {
+      if (state.reloading) return;
+      playTone(340, 'triangle', 0.1);
+      speakCallout('Reloading');
+      if (IS_NATIVE) {
+        window.TagZoneNative.reload();
+        return;
+      }
+      state.reloading = true;
+      renderCurrentPage();
+      setTimeout(() => {
+        state.reloading = false;
+        state.mag = WEAPONS[state.weapon].mag;
+        playTone(640, 'triangle', 0.08);
+        renderCurrentPage();
+      }, 850);
+    }
+
+    function triggerQuickAbility() {
+      if (IS_NATIVE) {
+        window.TagZoneNative.activateAbility();
+        return;
+      }
+      playTone(760, 'sine', 0.09);
+      speakCallout(`${state.ability} active`);
+      state.hp = Math.min(state.startHp, state.hp + 25);
+      state.hitFeedback = { hit: true, text: `${state.ability.toUpperCase()} ACTIVE`, ts: Date.now() };
+      renderCurrentPage();
+    }
+
+    function triggerQuickPing() {
+      playTone(920, 'sine', 0.06);
+      state.hitFeedback = { hit: true, text: `PING MARKED AT ${state.azimuth}°`, ts: Date.now() };
+      renderCurrentPage();
+    }
+
+    function swapPlayerTeam(idOrName) {
+      const p = state.players.find(x => x.id === idOrName || x.name === idOrName);
+      if (!p) return;
+      const nextTeam = p.team === 'ALPHA' ? 'BRAVO' : 'ALPHA';
+      if (IS_NATIVE && p.id) {
+        window.TagZoneNative.swapTeam(p.id, nextTeam);
+      } else {
+        p.team = nextTeam;
+        renderCurrentPage();
+      }
+      playTone(600, 'sine', 0.05);
+    }
+
+    function startCountdownSequence() {
+      if (IS_NATIVE) {
+        window.TagZoneNative.startMatch();
+        return;
+      }
+      goPage(8);
+      state.countdownVal = 3;
+      renderCurrentPage();
+      playTone(440, 'sine', 0.07);
+      const iv = setInterval(() => {
+        state.countdownVal--;
+        if (state.countdownVal > 0) {
+          renderCurrentPage();
+          playTone(440, 'sine', 0.07);
+        } else if (state.countdownVal === 0) {
+          state.countdownVal = 'GO!';
+          renderCurrentPage();
+          playTone(880, 'sine', 0.15);
+          speakCallout('Go');
+        } else {
+          clearInterval(iv);
+          state.countdownVal = 3;
+          state.matchActive = true;
+          goPage(9);
+        }
+      }, 550);
+    }
+
+    function openSettingsOverlay() {
+      document.getElementById('settingsModal').classList.remove('hidden');
+    }
+
+    function closeSettingsOverlay() {
+      document.getElementById('settingsModal').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 7. MASTER 2-TAB SWITCHER & OVERVIEW GRID
+    // =========================================================================
+    function setMasterTab(tab) {
+      const flowEl = document.getElementById('view-flow');
+      const overEl = document.getElementById('view-overview');
+      const btnF = document.getElementById('tabFlow');
+      const btnO = document.getElementById('tabOverview');
+
+      if (tab === 'flow') {
+        flowEl.classList.remove('hidden');
+        overEl.classList.add('hidden');
+        btnF.className = 'px-3.5 sm:px-4 py-1.5 rounded-xl text-xs font-bold tracking-wide transition bg-[#FF9F1C] text-[#0A0C0F]';
+        btnO.className = 'px-3.5 sm:px-4 py-1.5 rounded-xl text-xs font-semibold tracking-wide transition text-slate-300 hover:text-white';
+        renderCurrentPage();
+      } else {
+        flowEl.classList.add('hidden');
+        overEl.classList.remove('hidden');
+        btnO.className = 'px-3.5 sm:px-4 py-1.5 rounded-xl text-xs font-bold tracking-wide transition bg-[#FF9F1C] text-[#0A0C0F]';
+        btnF.className = 'px-3.5 sm:px-4 py-1.5 rounded-xl text-xs font-semibold tracking-wide transition text-slate-300 hover:text-white';
+        buildOverviewGrid();
+      }
+    }
+
+    function buildQuickPageList() {
+      const container = document.getElementById('quickPageGrid');
+      if (!container) return;
+      container.innerHTML = PAGES.map(p => `
+        <button data-p="${p.num}" onclick="goPage(${p.num})"
+          class="quick-pg-btn p-2 rounded-xl bg-[#0A0C0F] hairline text-slate-300 mono text-[10px] font-semibold text-left truncate">
+          ${String(p.num).padStart(2,'0')}. ${p.title}
+        </button>
+      `).join('');
+    }
+
+    function buildOverviewGrid() {
+      const grid = document.getElementById('overviewGrid');
+      if (!grid) return;
+      grid.innerHTML = PAGES.map(p => `
+        <div onclick="setMasterTab('flow'); goPage(${p.num})"
+          class="card-surface rounded-3xl p-4 flex flex-col items-center cursor-pointer hover:border-[#FF9F1C]/50 transition group">
+          <div class="w-full flex items-center justify-between mb-1">
+            <span class="mono text-[10px] font-extrabold text-[#FF9F1C]">PAGE ${String(p.num).padStart(2,'0')}</span>
+            <span class="mono text-[10px] text-slate-500 group-hover:text-white transition">OPEN →</span>
+          </div>
+          <h3 class="w-full text-sm font-extrabold text-white">${p.title}</h3>
+          <p class="w-full text-[11px] text-slate-400 mt-0.5 mb-3 line-clamp-1">${p.caption}</p>
+
+          <div class="titanium-chassis w-[260px] h-[548px] rounded-[2.2rem] p-2 flex flex-col pointer-events-none">
+            <div class="w-full flex justify-center pb-1.5"><div class="w-10 h-1 rounded-full bg-[#FF9F1C]"></div></div>
+            <div class="flex-1 w-full rounded-[1.75rem] overflow-hidden screen-bg hairline">
+              ${renderPageHTML(p.num, false)}
+            </div>
+            <div class="w-full flex justify-center pt-1.5"><div class="w-16 h-1 rounded-full bg-white/20"></div></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // Boot Application
+    buildQuickPageList();
+    goPage(1);
+    startRadarEngine();
+  </script>
+</body>
+</html>
