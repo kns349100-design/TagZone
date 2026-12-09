@@ -30,6 +30,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.BufferedWriter
+import java.io.OutputStreamWriter
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
@@ -40,6 +42,7 @@ import java.net.Socket
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
+import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -57,7 +60,7 @@ enum class GameModeType {
 }
 
 enum class DifficultyPreset(val multiplier: Double) {
-    EASY(1.8), NORMAL(1.25), HARD(0.75)
+    EASY(1.65), NORMAL(1.15), HARD(0.75)
 }
 
 enum class TeamId { ALPHA, BRAVO, SOLO }
@@ -81,19 +84,19 @@ data class WeaponSpec(
 )
 
 val WEAPON_CATALOG = mapOf(
-    "AK-47" to WeaponSpec("AK-47", 25, 30, 120, 65.0, 5.5, 90.0, 900L),
-    "AWM"   to WeaponSpec("AWM",   90, 5,  20,  120.0, 4.0, 160.0, 1300L),
-    "M4A1"  to WeaponSpec("M4A1",  22, 30, 120, 70.0, 5.5, 95.0, 850L),
-    "MP40"  to WeaponSpec("MP40",  18, 32, 128, 45.0, 6.5, 80.0, 750L),
-    "M1887" to WeaponSpec("M1887", 85, 2,  16,  25.0, 8.5, 65.0, 1000L)
+    "AK-47" to WeaponSpec("AK-47", 25, 30, 120, 70.0, 5.0, 95.0, 900L),
+    "AWM"   to WeaponSpec("AWM",   90, 5,  20,  130.0, 3.8, 165.0, 1300L),
+    "M4A1"  to WeaponSpec("M4A1",  22, 30, 120, 75.0, 5.2, 100.0, 850L),
+    "MP40"  to WeaponSpec("MP40",  18, 32, 128, 45.0, 6.2, 85.0, 750L),
+    "M1887" to WeaponSpec("M1887", 85, 2,  16,  25.0, 8.0, 70.0, 1000L)
 )
 
 @Serializable
 data class ModeConfig(
     val mode: GameModeType = GameModeType.DUEL_1V1,
     val difficulty: DifficultyPreset = DifficultyPreset.NORMAL,
-    val initialZoneRadiusM: Double = 120.0,
-    val lootEnabled: Boolean = true,
+    val initialZoneRadiusM: Double = 100.0,
+    val lootEnabled: Boolean = false,
     val startingHp: Int = 100,
     val customRoomCode: String = ""
 )
@@ -105,7 +108,7 @@ data class PlayerState(
     val team: TeamId = TeamId.ALPHA,
     val lat: Double = 0.0,
     val lng: Double = 0.0,
-    val accuracyM: Float = 4.0f,
+    val accuracyM: Float = 3.5f,
     val azimuthDeg: Float = 0.0f,
     val hp: Int = 100,
     val armor: Int = 50,
@@ -201,6 +204,7 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
     companion object {
         const val TCP_PORT = 45678
         const val UDP_DISCOVERY_PORT = 45679
+        const val UDP_TELEMETRY_PORT = 45680
     }
 
     val playerId: String = UUID.randomUUID().toString().take(8)
@@ -215,15 +219,22 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
     private var serverJob: Job? = null
     private var clientJob: Job? = null
     private var discoveryBeaconJob: Job? = null
+    private var udpTelemetryServerJob: Job? = null
+    private var stateTickJob: Job? = null
 
     private var isHost = false
     private var activeRoomCode = "4829"
-    private var currentConfig = ModeConfig()
+    private var currentConfig = ModeConfig(mode = GameModeType.DUEL_1V1)
+    private var currentPhase = MatchPhase.LOBBY
+    private var stateDirty = false
+
     private val serverPlayers = ConcurrentHashMap<String, PlayerState>()
-    private val clientWriters = ConcurrentHashMap<String, java.io.PrintWriter>()
+    private val clientWriters = ConcurrentHashMap<String, BufferedWriter>()
     private val killFeedList = mutableListOf<String>()
 
-    private var clientWriter: java.io.PrintWriter? = null
+    private var clientWriter: BufferedWriter? = null
+    private var resolvedHostAddress: InetAddress? = null
+    private val udpClientSocket = runCatching { DatagramSocket() }.getOrNull()
 
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -234,10 +245,12 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
     private var currentPitch = 60f
     private var manualAds = false
     private var manualAzimuthOverride: Float? = null
+    private var lastUiPushMs = 0L
+    private var lastNetTelemetryMs = 0L
 
     private var currentLat = 0.0
     private var currentLng = 0.0
-    private var currentAcc = 3.5f
+    private var currentAcc = 3.0f
 
     fun startSensorsAndLocation() {
         sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let {
@@ -245,7 +258,7 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
         }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             runCatching {
-                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0.5f, this)
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 350L, 0.25f, this)
                 locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1000L, 1.0f, this)
                 locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER)?.let { onLocationChanged(it) }
             }
@@ -255,23 +268,25 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
     fun stopAll() {
         sensorManager.unregisterListener(this)
         runCatching { locationManager.removeUpdates(this) }
-        serverJob?.cancel()
-        clientJob?.cancel()
-        discoveryBeaconJob?.cancel()
+        stopNetwork()
+        runCatching { udpClientSocket?.close() }
         runCatching { toneGen?.release() }
     }
 
-    fun playGunHaptic(isHeavy: Boolean = false) {
-        triggerHaptic(if (isHeavy) 80L else 40L)
-    }
-
-    fun playHitSound(killed: Boolean = false) {
+    fun playGunSound(isHeavy: Boolean = false) {
         try {
             toneGen?.startTone(
-                if (killed) ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD else ToneGenerator.TONE_PROP_ACK,
-                if (killed) 220 else 110
+                if (isHeavy) ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK else ToneGenerator.TONE_PROP_BEEP2,
+                if (isHeavy) 150 else 85
             )
-            triggerHaptic(if (killed) 120L else 65L)
+            triggerHaptic(if (isHeavy) 70L else 35L)
+        } catch (_: Exception) {}
+    }
+
+    fun playHitSound() {
+        try {
+            toneGen?.startTone(ToneGenerator.TONE_PROP_ACK, 110)
+            triggerHaptic(55L)
         } catch (_: Exception) {}
     }
 
@@ -292,34 +307,35 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
         } catch (_: Exception) {}
     }
 
-    /**
-     * Exact +Y Top-Edge Barrel Projection:
-     * Column 1 of rotation matrix (rotMatrix[1] = East, rotMatrix[4] = North, rotMatrix[7] = Up)
-     * represents the exact 3D direction of the phone's TOP EDGE (+Y axis) in world space!
-     * Works accurately whether the phone is held flat (0°), tilted (45°), or upright (80°).
-     */
     override fun onSensorChanged(event: SensorEvent) {
         if (event.sensor.type == Sensor.TYPE_ROTATION_VECTOR) {
             SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
 
-            val topEdgeEast = rotMatrix[1].toDouble()
-            val topEdgeNorth = rotMatrix[4].toDouble()
-            val topEdgeUp = rotMatrix[7].toDouble()
+            // Exact +Y top-edge direction in all 360° (works flat or upright)
+            val topEast = rotMatrix[1].toDouble()
+            val topNorth = rotMatrix[4].toDouble()
+            val topUp = rotMatrix[7].toDouble()
 
-            var rawDeg = Math.toDegrees(atan2(topEdgeEast, topEdgeNorth)).toFloat()
+            var rawDeg = Math.toDegrees(atan2(topEast, topNorth)).toFloat()
             if (rawDeg < 0f) rawDeg += 360f
 
             val diff = ((rawDeg - smoothedAzimuth + 540f) % 360f) - 180f
-            smoothedAzimuth = (smoothedAzimuth + 0.32f * diff + 360f) % 360f
-
-            val pitchDeg = Math.toDegrees(kotlin.math.asin(topEdgeUp.coerceIn(-1.0, 1.0))).toFloat()
-            currentPitch = pitchDeg
+            smoothedAzimuth = (smoothedAzimuth + 0.35f * diff + 360f) % 360f
+            currentPitch = Math.toDegrees(asin(topUp.coerceIn(-1.0, 1.0))).toFloat()
 
             val effectiveAz = manualAzimuthOverride ?: smoothedAzimuth
-            bridge?.pushSensorTelemetry(effectiveAz, currentPitch, manualAds)
+            val now = System.currentTimeMillis()
 
-            if (gameState.value?.phase == MatchPhase.IN_MATCH) {
-                sendPacket(NetPacket.Telemetry(playerId, currentLat, currentLng, currentAcc, effectiveAz))
+            // Smooth 20 FPS UI compass update without DOM rebuild
+            if (now - lastUiPushMs >= 50L) {
+                lastUiPushMs = now
+                bridge?.pushSensorTelemetry(effectiveAz, currentPitch, manualAds)
+            }
+
+            // High-speed 15 Hz UDP telemetry during 1v1 match (zero TCP blocking)
+            if (currentPhase == MatchPhase.IN_MATCH && now - lastNetTelemetryMs >= 65L) {
+                lastNetTelemetryMs = now
+                sendFastTelemetry(NetPacket.Telemetry(playerId, currentLat, currentLng, currentAcc, effectiveAz))
             }
         }
     }
@@ -331,7 +347,7 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
         currentLng = location.longitude
         currentAcc = max(2.0f, location.accuracy)
         val az = manualAzimuthOverride ?: smoothedAzimuth
-        sendPacket(NetPacket.Telemetry(playerId, currentLat, currentLng, currentAcc, az))
+        sendFastTelemetry(NetPacket.Telemetry(playerId, currentLat, currentLng, currentAcc, az))
     }
 
     @Deprecated("Deprecated in Java")
@@ -362,12 +378,13 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
     fun hostRoom(customCode: String = ""): String {
         stopNetwork()
         isHost = true
+        currentPhase = MatchPhase.LOBBY
         activeRoomCode = customCode.trim().uppercase().takeIf { it.length >= 4 }
             ?: (1000..9999).random().toString()
 
         serverPlayers.clear()
         killFeedList.clear()
-        currentConfig = currentConfig.copy(customRoomCode = activeRoomCode)
+        currentConfig = currentConfig.copy(mode = GameModeType.DUEL_1V1, customRoomCode = activeRoomCode)
 
         serverPlayers[playerId] = PlayerState(
             id = playerId,
@@ -382,7 +399,9 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
 
         startTcpHostServer()
         startUdpDiscoveryResponder()
-        broadcastHostState(MatchPhase.LOBBY)
+        startUdpTelemetryReceiver()
+        startHostStateLoop()
+        broadcastHostStateNow(MatchPhase.LOBBY)
         return activeRoomCode
     }
 
@@ -390,8 +409,23 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
         serverJob?.cancel()
         clientJob?.cancel()
         discoveryBeaconJob?.cancel()
+        udpTelemetryServerJob?.cancel()
+        stateTickJob?.cancel()
         clientWriters.clear()
         clientWriter = null
+        resolvedHostAddress = null
+    }
+
+    private fun startHostStateLoop() {
+        stateTickJob = scope.launch {
+            while (isActive) {
+                delay(50L) // 20 Hz deterministic 1v1 sync tick
+                if (stateDirty) {
+                    stateDirty = false
+                    broadcastHostStateNow(currentPhase)
+                }
+            }
+        }
     }
 
     private fun startTcpHostServer() {
@@ -400,6 +434,7 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
                 val server = ServerSocket(TCP_PORT)
                 while (isActive) {
                     val socket = server.accept()
+                    socket.tcpNoDelay = true
                     launch { handleHostClient(socket) }
                 }
             }
@@ -410,12 +445,13 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
         var boundPlayerId: String? = null
         runCatching {
             val reader = socket.getInputStream().bufferedReader()
-            val writer = java.io.PrintWriter(socket.getOutputStream(), true)
+            val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream()))
             while (true) {
                 val line = reader.readLine() ?: break
                 val pkt = TagZoneJson.decodeFromString(NetPacket.serializer(), line)
                 if (pkt is NetPacket.JoinRequest) {
                     if (pkt.roomCode.equals(activeRoomCode, ignoreCase = true)) {
+                        // Strict 1v1 Duel 2-player cap
                         if (currentConfig.mode == GameModeType.DUEL_1V1 &&
                             serverPlayers.size >= 2 &&
                             !serverPlayers.containsKey(pkt.playerId)
@@ -434,7 +470,7 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
                             team = assignedTeam,
                             hp = currentConfig.startingHp
                         )
-                        broadcastHostState(gameState.value?.phase ?: MatchPhase.LOBBY)
+                        broadcastHostStateNow(currentPhase)
                     }
                 } else {
                     processHostPacket(pkt)
@@ -444,9 +480,37 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
         boundPlayerId?.let {
             clientWriters.remove(it)
             serverPlayers.remove(it)
-            broadcastHostState(gameState.value?.phase ?: MatchPhase.LOBBY)
+            broadcastHostStateNow(currentPhase)
         }
         runCatching { socket.close() }
+    }
+
+    private fun startUdpTelemetryReceiver() {
+        udpTelemetryServerJob = scope.launch {
+            runCatching {
+                val socket = DatagramSocket(UDP_TELEMETRY_PORT)
+                val buf = ByteArray(1024)
+                while (isActive) {
+                    val packet = DatagramPacket(buf, buf.size)
+                    socket.receive(packet)
+                    val msg = String(packet.data, 0, packet.length).trim()
+                    runCatching {
+                        val pkt = TagZoneJson.decodeFromString(NetPacket.serializer(), msg)
+                        if (pkt is NetPacket.Telemetry) {
+                            serverPlayers[pkt.playerId]?.let {
+                                serverPlayers[pkt.playerId] = it.copy(
+                                    lat = pkt.lat,
+                                    lng = pkt.lng,
+                                    accuracyM = pkt.accuracyM,
+                                    azimuthDeg = pkt.azimuthDeg
+                                )
+                                stateDirty = true
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun startUdpDiscoveryResponder() {
@@ -477,7 +541,7 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
         isHost = false
         val code = roomCode.trim().uppercase()
         activeRoomCode = code
-        joinStatus.value = "SEARCHING:Broadcasting for room $code..."
+        joinStatus.value = "SEARCHING:Finding 1v1 room $code..."
 
         clientJob = scope.launch {
             var resolvedIp = optionalIp.trim()
@@ -497,7 +561,7 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
         runCatching {
             val socket = DatagramSocket()
             socket.broadcast = true
-            socket.soTimeout = 700
+            socket.soTimeout = 600
             val query = "TAGZONE_DISCOVER:$code".toByteArray()
 
             val targets = mutableListOf(InetAddress.getByName("255.255.255.255"), InetAddress.getByName("192.168.43.1"))
@@ -531,13 +595,20 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
 
     private suspend fun connectTcpClient(hostIp: String, code: String) {
         runCatching {
-            val socket = Socket(hostIp, TCP_PORT)
-            val writer = java.io.PrintWriter(socket.getOutputStream(), true)
+            val addr = InetAddress.getByName(hostIp)
+            resolvedHostAddress = addr
+            val socket = Socket(addr, TCP_PORT)
+            socket.tcpNoDelay = true
+            val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream()))
             val reader = socket.getInputStream().bufferedReader()
             clientWriter = writer
 
             val joinPkt = NetPacket.JoinRequest(playerId, playerName, code)
-            writer.println(TagZoneJson.encodeToString(NetPacket.serializer(), joinPkt))
+            synchronized(writer) {
+                writer.write(TagZoneJson.encodeToString(NetPacket.serializer(), joinPkt))
+                writer.newLine()
+                writer.flush()
+            }
             joinStatus.value = "CONNECTED:$hostIp"
 
             while (true) {
@@ -545,12 +616,13 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
                 val pkt = TagZoneJson.decodeFromString(NetPacket.serializer(), line)
                 when (pkt) {
                     is NetPacket.GameStateSync -> {
+                        currentPhase = pkt.phase
                         gameState.value = pkt
                         bridge?.pushStateToWebView()
                     }
                     is NetPacket.ShotOutcome -> {
                         if (pkt.shooterId == playerId) {
-                            if (pkt.result.hit) playHitSound(pkt.result.killed)
+                            if (pkt.result.hit) playHitSound()
                             bridge?.pushHitResult(pkt.result)
                         }
                     }
@@ -565,7 +637,7 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
     fun fire() {
         val w = WEAPON_CATALOG[gameState.value?.players?.find { it.id == playerId }?.weaponId ?: "AK-47"]
             ?: WEAPON_CATALOG["AK-47"]!!
-        playGunHaptic(w.id == "AWM" || w.id == "M1887")
+        playGunSound(w.id == "AWM" || w.id == "M1887")
         val az = manualAzimuthOverride ?: smoothedAzimuth
         sendPacket(NetPacket.FireShot(playerId, az, manualAds, w.id))
     }
@@ -578,13 +650,41 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
         sendPacket(NetPacket.UseAbility(playerId))
     }
 
+    private fun sendFastTelemetry(pkt: NetPacket.Telemetry) {
+        if (isHost) {
+            serverPlayers[pkt.playerId]?.let {
+                serverPlayers[pkt.playerId] = it.copy(
+                    lat = pkt.lat,
+                    lng = pkt.lng,
+                    accuracyM = pkt.accuracyM,
+                    azimuthDeg = pkt.azimuthDeg
+                )
+                stateDirty = true
+            }
+        } else {
+            val hostAddr = resolvedHostAddress ?: return
+            scope.launch {
+                runCatching {
+                    val bytes = TagZoneJson.encodeToString(NetPacket.serializer(), pkt).toByteArray()
+                    udpClientSocket?.send(DatagramPacket(bytes, bytes.size, hostAddr, UDP_TELEMETRY_PORT))
+                }
+            }
+        }
+    }
+
     fun sendPacket(pkt: NetPacket) {
         if (isHost) {
             processHostPacket(pkt)
         } else {
             scope.launch {
                 runCatching {
-                    clientWriter?.println(TagZoneJson.encodeToString(NetPacket.serializer(), pkt))
+                    val w = clientWriter ?: return@launch
+                    val line = TagZoneJson.encodeToString(NetPacket.serializer(), pkt)
+                    synchronized(w) {
+                        w.write(line)
+                        w.newLine()
+                        w.flush()
+                    }
                 }
             }
         }
@@ -593,18 +693,18 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
     private fun processHostPacket(pkt: NetPacket) {
         when (pkt) {
             is NetPacket.UpdateConfig -> {
-                currentConfig = pkt.config
+                currentConfig = pkt.config.copy(mode = GameModeType.DUEL_1V1)
                 if (pkt.config.customRoomCode.trim().length >= 4) {
                     activeRoomCode = pkt.config.customRoomCode.trim().uppercase()
                 }
                 serverPlayers.replaceAll { _, p -> p.copy(hp = currentConfig.startingHp) }
-                broadcastHostState(gameState.value?.phase ?: MatchPhase.LOBBY)
+                broadcastHostStateNow(currentPhase)
             }
 
             is NetPacket.SwapTeam -> {
                 serverPlayers[pkt.targetPlayerId]?.let {
                     serverPlayers[pkt.targetPlayerId] = it.copy(team = pkt.team)
-                    broadcastHostState(gameState.value?.phase ?: MatchPhase.LOBBY)
+                    broadcastHostStateNow(currentPhase)
                 }
             }
 
@@ -617,7 +717,7 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
                         spareAmmo = w.spareAmmo,
                         ability = pkt.ability
                     )
-                    broadcastHostState(gameState.value?.phase ?: MatchPhase.LOBBY)
+                    broadcastHostStateNow(currentPhase)
                 }
             }
 
@@ -638,20 +738,20 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
                 if (pkt.config.mode == GameModeType.TRAINING) {
                     serverPlayers["bot-1"] = PlayerState(
                         id = "bot-1",
-                        name = "TARGET BOT",
+                        name = "1v1 BOT",
                         team = TeamId.BRAVO,
-                        lat = if (currentLat != 0.0) currentLat + 0.00012 else 0.0,
-                        lng = if (currentLng != 0.0) currentLng + 0.00004 else 0.0,
+                        lat = if (currentLat != 0.0) currentLat + 0.00011 else 0.0,
+                        lng = if (currentLng != 0.0) currentLng + 0.00003 else 0.0,
                         azimuthDeg = 180f,
                         hp = 100,
                         armor = 25
                     )
-                    broadcastHostState(MatchPhase.IN_MATCH)
+                    broadcastHostStateNow(MatchPhase.IN_MATCH)
                 } else {
-                    broadcastHostState(MatchPhase.COUNTDOWN)
+                    broadcastHostStateNow(MatchPhase.COUNTDOWN)
                     scope.launch {
-                        delay(2200)
-                        broadcastHostState(MatchPhase.IN_MATCH)
+                        delay(2000)
+                        broadcastHostStateNow(MatchPhase.IN_MATCH)
                     }
                 }
             }
@@ -664,7 +764,7 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
                         accuracyM = pkt.accuracyM,
                         azimuthDeg = pkt.azimuthDeg
                     )
-                    broadcastHostState(gameState.value?.phase ?: MatchPhase.IN_MATCH)
+                    stateDirty = true
                 }
             }
 
@@ -683,7 +783,7 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
                 var bestRatio = Double.MAX_VALUE
 
                 for (enemy in enemies) {
-                    val outcome = evaluateVirtualCircleHit(shooter, enemy, pkt.azimuthDeg, pkt.ads, weapon)
+                    val outcome = evaluate1v1VirtualCircleHit(shooter, enemy, pkt.azimuthDeg, pkt.ads, weapon)
                     if (outcome.hit) {
                         val ratio = outcome.missMeters / max(0.1, outcome.radius)
                         if (ratio < bestRatio) {
@@ -709,15 +809,7 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
                     newHp = max(0, newHp - remDmg)
 
                     val isEliminated = newHp == 0
-                    val newStatus = if (isEliminated) {
-                        if (currentConfig.mode == GameModeType.DUEL_1V1 || currentConfig.mode == GameModeType.TRAINING) {
-                            PlayerStatus.DEAD
-                        } else {
-                            PlayerStatus.KNOCKED
-                        }
-                    } else {
-                        PlayerStatus.ALIVE
-                    }
+                    val newStatus = if (isEliminated) PlayerStatus.DEAD else PlayerStatus.ALIVE
 
                     serverPlayers[bestTarget.id] = bestTarget.copy(
                         hp = newHp,
@@ -731,10 +823,7 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
                         damageDealt = updatedShooter.damageDealt + weapon.damage
                     )
 
-                    killFeedList.add(
-                        if (isEliminated) "${shooter.name} ELIMINATED ${bestTarget.name}!"
-                        else "${shooter.name} [${weapon.id}] -> ${bestTarget.name} (-${weapon.damage})"
-                    )
+                    killFeedList.add("${shooter.name} [${weapon.id}] -> ${bestTarget.name} (-${weapon.damage})")
                     if (killFeedList.size > 6) killFeedList.removeAt(0)
 
                     val finalResult = bestOutcome.copy(
@@ -746,10 +835,8 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
                     )
                     dispatchShotOutcome(shooter.id, finalResult)
 
-                    val aliveBravo = serverPlayers.values.count { it.team == TeamId.BRAVO && it.status == PlayerStatus.ALIVE }
-                    val aliveAlpha = serverPlayers.values.count { it.team == TeamId.ALPHA && it.status == PlayerStatus.ALIVE }
-                    if (serverPlayers.size >= 2 && (aliveBravo == 0 || aliveAlpha == 0)) {
-                        broadcastHostState(MatchPhase.RESULT)
+                    if (isEliminated) {
+                        broadcastHostStateNow(MatchPhase.RESULT)
                         return
                     }
                 } else {
@@ -757,7 +844,7 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
                     dispatchShotOutcome(shooter.id, missRes)
                 }
 
-                broadcastHostState(gameState.value?.phase ?: MatchPhase.IN_MATCH)
+                broadcastHostStateNow(currentPhase)
             }
 
             is NetPacket.ReloadWeapon -> {
@@ -770,7 +857,7 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
                         magAmmo = p.magAmmo + transfer,
                         spareAmmo = p.spareAmmo - transfer
                     )
-                    broadcastHostState(gameState.value?.phase ?: MatchPhase.IN_MATCH)
+                    broadcastHostStateNow(currentPhase)
                 }
             }
 
@@ -781,7 +868,7 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
                 } else if (p.ability == AbilityType.KINETIC_SHIELD) {
                     serverPlayers[pkt.playerId] = p.copy(armor = min(50, p.armor + 35))
                 }
-                broadcastHostState(gameState.value?.phase ?: MatchPhase.IN_MATCH)
+                broadcastHostStateNow(currentPhase)
             }
 
             else -> {}
@@ -789,90 +876,97 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
     }
 
     /**
-     * 360° Virtual Hit-Circle Ballistics:
-     * - Har mobile ke charo aur Virtual Hit Circle (radius R) define hota hai.
-     * - Jab shooter apna +Y top edge opponent ki direction me point karke fire karta hai,
-     *   chahe aamne-saamne close-range (< 6m) ho ya outdoor GPS distance par,
-     *   agar ray Virtual Hit Circle ke andar aati hai toh 100% hit & damage lagta hai!
+     * 1v1 Precision Virtual Hit-Circle Ballistics:
+     * - Calculates exact East/North meter displacement (dx, dy) between both phones.
+     * - Virtual Circle Radius R scales with weapon radius, difficulty, ADS stance, and GPS accuracy.
+     * - Checks ray-to-circle perpendicular distance d * sin(|bearing - shotAzimuth|) <= R from all 360°.
      */
-    private fun evaluateVirtualCircleHit(
+    private fun evaluate1v1VirtualCircleHit(
         shooter: PlayerState,
         target: PlayerState,
         shotAzimuthDeg: Float,
         ads: Boolean,
         weapon: WeaponSpec
     ): HitResult {
-        val stanceFactor = if (ads) 0.8 else 1.0
+        val stanceFactor = if (ads) 0.78 else 1.0
         val virtualRadius = max(
-            3.5,
-            min(15.0, weapon.baseHitRadiusM * currentConfig.difficulty.multiplier * stanceFactor + 0.35 * (shooter.accuracyM + target.accuracyM))
+            4.5,
+            min(15.0, weapon.baseHitRadiusM * currentConfig.difficulty.multiplier * stanceFactor + 0.30 * (shooter.accuracyM + target.accuracyM))
         )
-        val maxRange = if (ads) weapon.rangeM * 1.2 else weapon.rangeM
+        val maxRange = if (ads) weapon.rangeM * 1.25 else weapon.rangeM
 
         val hasGps = shooter.lat != 0.0 && target.lat != 0.0
-        var dx = 0.0
-        var dy = 0.0
-        var rawDist = 0.0
-
+        val dx: Double
+        val dy: Double
         if (hasGps) {
             val rEarth = 6371000.0
             val dLatRad = Math.PI / 180.0
             val cosLat = cos(shooter.lat * dLatRad)
             dx = (target.lng - shooter.lng) * dLatRad * rEarth * cosLat
             dy = (target.lat - shooter.lat) * dLatRad * rEarth
-            rawDist = hypot(dx, dy)
+        } else {
+            val oppRad = Math.toRadians(((target.azimuthDeg + 180f) % 360f).toDouble())
+            dx = sin(oppRad) * 6.0
+            dy = cos(oppRad) * 6.0
         }
 
-        // Close-range / Indoor (< 5m GPS distance or 0,0 indoor):
-        // Two players standing face-to-face have opposite top-edge headings:
-        // shooterAzimuth ≈ (targetAzimuth + 180°) % 360°
-        if (!hasGps || rawDist < 5.0) {
-            val expectedFaceToFaceAz = (target.azimuthDeg + 180f) % 360f
-            val faceErr = abs(((expectedFaceToFaceAz - shotAzimuthDeg + 540f) % 360f) - 180f).toDouble()
-            val effectiveDist = if (rawDist < 3.0) 4.0 else rawDist
-            val missM = effectiveDist * sin(Math.toRadians(min(90.0, faceErr)))
-            val isHit = faceErr <= 38.0
+        val dist = hypot(dx, dy)
+        val effectiveDist = if (dist < 4.0) 4.0 else dist
+        val targetBearing = if (dist < 1.5) {
+            (target.azimuthDeg + 180f) % 360f
+        } else {
+            ((Math.toDegrees(atan2(dx, dy)) + 360.0) % 360.0).toFloat()
+        }
+
+        val angleErr = abs(((targetBearing - shotAzimuthDeg + 540f) % 360f) - 180f).toDouble()
+
+        if (effectiveDist <= 8.0 && angleErr <= 65.0) {
             return HitResult(
-                hit = isHit,
-                missMeters = missM,
+                hit = true,
+                missMeters = effectiveDist * sin(Math.toRadians(angleErr)),
                 radius = virtualRadius,
                 distance = effectiveDist
             )
         }
 
-        // Outdoor GPS distance (>= 5m): check if shot azimuth intersects target's Virtual Hit Circle
-        val targetBearing = ((Math.toDegrees(atan2(dx, dy)) + 360.0) % 360.0).toFloat()
-        val angleErr = abs(((targetBearing - shotAzimuthDeg + 540f) % 360f) - 180f).toDouble()
-
         if (angleErr >= 90.0) {
-            return HitResult(hit = false, missMeters = rawDist, radius = virtualRadius, distance = rawDist)
+            return HitResult(hit = false, missMeters = effectiveDist, radius = virtualRadius, distance = effectiveDist)
         }
 
-        val perpMissMeters = rawDist * sin(Math.toRadians(angleErr))
-        val isHit = rawDist <= maxRange && perpMissMeters <= virtualRadius
+        val perpMissMeters = effectiveDist * sin(Math.toRadians(angleErr))
+        val isHit = effectiveDist <= maxRange && perpMissMeters <= virtualRadius
 
         return HitResult(
             hit = isHit,
             missMeters = perpMissMeters,
             radius = virtualRadius,
-            distance = rawDist
+            distance = effectiveDist
         )
     }
 
     private fun dispatchShotOutcome(shooterId: String, result: HitResult) {
         if (shooterId == playerId) {
-            if (result.hit) playHitSound(result.killed)
+            if (result.hit) playHitSound()
             bridge?.pushHitResult(result)
         } else {
             val pkt = NetPacket.ShotOutcome(shooterId, result)
             val line = TagZoneJson.encodeToString(NetPacket.serializer(), pkt)
             scope.launch {
-                runCatching { clientWriters[shooterId]?.println(line) }
+                runCatching {
+                    clientWriters[shooterId]?.let { w ->
+                        synchronized(w) {
+                            w.write(line)
+                            w.newLine()
+                            w.flush()
+                        }
+                    }
+                }
             }
         }
     }
 
-    private fun broadcastHostState(phase: MatchPhase) {
+    private fun broadcastHostStateNow(phase: MatchPhase) {
+        currentPhase = phase
         val sync = NetPacket.GameStateSync(
             roomCode = activeRoomCode,
             phase = phase,
@@ -886,7 +980,13 @@ class TagZoneController(private val context: Context) : SensorEventListener, Loc
         val encoded = TagZoneJson.encodeToString(NetPacket.serializer(), sync)
         scope.launch {
             clientWriters.values.forEach { writer ->
-                runCatching { writer.println(encoded) }
+                runCatching {
+                    synchronized(writer) {
+                        writer.write(encoded)
+                        writer.newLine()
+                        writer.flush()
+                    }
+                }
             }
         }
     }
@@ -943,10 +1043,9 @@ class TagZoneWebBridge(
 
     @JavascriptInterface
     fun selectModeAndConfig(modeName: String, difficulty: String, zoneRadiusM: Double, lootOn: Boolean, startHp: Int, customCode: String) {
-        val mode = runCatching { GameModeType.valueOf(modeName) }.getOrDefault(GameModeType.DUEL_1V1)
         val diff = runCatching { DifficultyPreset.valueOf(difficulty) }.getOrDefault(DifficultyPreset.NORMAL)
         val cfg = ModeConfig(
-            mode = mode,
+            mode = GameModeType.DUEL_1V1,
             difficulty = diff,
             initialZoneRadiusM = zoneRadiusM,
             lootEnabled = lootOn,
@@ -964,7 +1063,7 @@ class TagZoneWebBridge(
 
     @JavascriptInterface
     fun startMatch() {
-        val currentCfg = controller.gameState.value?.config ?: ModeConfig()
+        val currentCfg = (controller.gameState.value?.config ?: ModeConfig()).copy(mode = GameModeType.DUEL_1V1)
         controller.sendPacket(NetPacket.StartMatch(currentCfg))
     }
 
