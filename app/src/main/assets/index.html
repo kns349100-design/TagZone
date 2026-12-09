@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>TAG ZONE — Tactical Laser Remote</title>
+  <title>TAG ZONE — 1v1 Tactical Duel</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -102,20 +102,6 @@
     }
     .anim-fig8 { animation: figureEight 2.6s ease-in-out infinite; }
 
-    @keyframes gunKick {
-      0%   { transform: translateY(0) rotate(0deg) scale(1); }
-      25%  { transform: translateY(8px) rotate(-4deg) scale(0.97); }
-      100% { transform: translateY(0) rotate(0deg) scale(1); }
-    }
-    .gun-kick { animation: gunKick 0.14s cubic-bezier(0.2, 0.9, 0.3, 1); }
-
-    @keyframes dmgPop {
-      0%   { transform: translateY(8px) scale(0.8); opacity: 0; }
-      25%  { transform: translateY(-4px) scale(1.12); opacity: 1; }
-      100% { transform: translateY(-22px) scale(1); opacity: 0; }
-    }
-    .dmg-pop { animation: dmgPop 0.95s ease-out forwards; }
-
     @keyframes crimsonPulse {
       0%, 100% { box-shadow: inset 0 0 36px rgba(244, 63, 94, 0.35); }
       50% { box-shadow: inset 0 0 80px rgba(244, 63, 94, 0.75); }
@@ -134,7 +120,7 @@
     <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <div class="w-8 h-8 rounded-xl bg-[#14181F] hairline flex items-center justify-center text-[#FF9F1C] mono font-extrabold text-sm">▲</div>
-        <span class="font-extrabold tracking-tight text-white text-sm sm:text-base">TAG ZONE</span>
+        <span class="font-extrabold tracking-tight text-white text-sm sm:text-base">TAG ZONE • 1v1 DUEL</span>
       </div>
       <div class="flex items-center bg-[#12151C] p-1 rounded-2xl hairline gap-1">
         <button id="tabFlow" onclick="setMasterTab('flow')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-[#FF9F1C] text-[#0A0C0F]">INTERACTIVE FLOW</button>
@@ -183,7 +169,7 @@
 
     <aside class="lg:col-span-3 space-y-4">
       <div class="card-surface rounded-3xl p-5 space-y-4">
-        <span class="mono text-[10px] font-bold tracking-widest text-[#38BDF8] uppercase">Simulator</span>
+        <span class="mono text-[10px] font-bold tracking-widest text-[#38BDF8] uppercase">1v1 Simulator</span>
         <div class="p-3 rounded-2xl bg-[#0A0C0F] hairline space-y-2">
           <div class="flex justify-between mono text-[10px]">
             <span class="text-slate-400">+Y AZIMUTH</span>
@@ -214,41 +200,22 @@
             class="w-36 bg-transparent text-right font-bold text-[#FF9F1C] outline-none" />
         </div>
         <div class="p-3 rounded-2xl bg-[#0A0C0F] hairline flex items-center justify-between">
-          <span class="text-slate-400">Gun & Hit SFX</span>
+          <span class="text-slate-400">Audio SFX</span>
           <button onclick="toggleAudio(); this.textContent = state.audioOn ? 'ON' : 'OFF'" class="mono font-bold text-[#10B981]">ON</button>
         </div>
       </div>
-      <button onclick="closeSettingsOverlay()" class="w-full py-3 rounded-2xl bg-[#FF9F1C] text-[#0A0C0F] font-extrabold text-xs">SAVE & CLOSE</button>
+      <button onclick="closeSettingsOverlay()" class="w-full py-3 rounded-2xl bg-[#FF9F1C] text-[#0A0C0F] font-extrabold text-xs">DONE</button>
     </div>
   </div>
 
   <script>
     // =========================================================================
-    // 0. NATIVE KOTLIN BRIDGE & SAVED PLAYER NAME
+    // 0. NATIVE KOTLIN BRIDGE
     // =========================================================================
     const IS_NATIVE = typeof window.TagZoneNative !== 'undefined';
     if (IS_NATIVE) document.body.classList.add('native-apk');
 
     const savedName = localStorage.getItem('tagzone_player_name') || '';
-
-    const MODE_TO_ENUM = {
-      '1v1 DUEL': 'DUEL_1V1',
-      '2v2 SQUAD': 'SQUAD_2V2',
-      'TEAM ELIMINATION': 'ELIMINATION',
-      'DEATHMATCH (20)': 'DEATHMATCH',
-      'BATTLE ROYALE': 'BATTLE_ROYALE',
-      'CUSTOM RULES': 'CUSTOM'
-    };
-
-    const ENUM_TO_MODE = {
-      'DUEL_1V1': '1v1 DUEL',
-      'SQUAD_2V2': '2v2 SQUAD',
-      'ELIMINATION': 'TEAM ELIMINATION',
-      'DEATHMATCH': 'DEATHMATCH (20)',
-      'BATTLE_ROYALE': 'BATTLE ROYALE',
-      'CUSTOM': 'CUSTOM RULES',
-      'TRAINING': 'TRAINING'
-    };
 
     const ABILITY_TO_ENUM = {
       'Medic Aura': 'MEDIC_AURA',
@@ -275,15 +242,19 @@
       } catch (e) {}
     };
 
+    // Fast in-place telemetry update (zero DOM rebuild, 0ms lag)
     window.onNativeTelemetry = function(jsonStr) {
       try {
         const t = JSON.parse(jsonStr);
         state.azimuth = Math.round(t.azimuth || 0);
         state.pitch = t.pitch || 0;
         state.adsActive = !!t.ads;
-        if (state.page === 6 || state.page === 9 || state.page === 10) {
-          renderCurrentPage();
-        }
+
+        const hudAz = document.getElementById('hudAzimuthVal');
+        if (hudAz) hudAz.textContent = `▲ ${String(state.azimuth).padStart(3, '0')}°`;
+
+        const calAz = document.getElementById('calAzimuthVal');
+        if (calAz) calAz.textContent = `${String(state.azimuth).padStart(3, '0')}°`;
       } catch (e) {}
     };
 
@@ -292,23 +263,20 @@
         const res = JSON.parse(jsonStr);
         state.hitFeedback = {
           hit: res.hit,
-          killed: !!res.killed,
-          dmg: res.damageDealt || 0,
-          targetName: res.targetName || 'TARGET',
           text: res.hit
-            ? (res.killed ? `ELIMINATED ${res.targetName}!` : `HIT -${res.damageDealt} HP (${Math.round(res.distance)}m)`)
+            ? `HIT -${res.damageDealt} HP (${Number(res.distance).toFixed(1)}m)`
             : `MISS ${Number(res.missMeters).toFixed(1)}m / CIRCLE ${Number(res.radius).toFixed(1)}m`,
           ts: Date.now()
         };
         if (res.hit) {
-          if (res.killed) {
-            playFreeFireKillSound();
-            speakCallout('Enemy eliminated');
-          } else {
-            playFreeFireHitSound();
-          }
+          playTone(980, 'triangle', 0.08, 0.35);
+          speakCallout('Target hit');
         }
-        renderCurrentPage();
+        if (state.page === 10 || state.page === 9) {
+          updateMatchHudInPlace();
+        } else {
+          renderCurrentPage();
+        }
       } catch (e) {}
     };
 
@@ -319,16 +287,18 @@
       } else if (btn === 'VOL_MINUS') {
         state.hitFeedback = { hit: true, text: `PING MARKED AT ${state.azimuth}°`, ts: Date.now() };
       }
-      renderCurrentPage();
+      if (state.page === 10 || state.page === 9) {
+        updateMatchHudInPlace();
+      } else {
+        renderCurrentPage();
+      }
     };
 
     window.onNativeGameState = function(jsonStr) {
       try {
         const sync = JSON.parse(jsonStr);
         state.roomCode = sync.roomCode || state.roomCode;
-        if (sync.config?.mode && ENUM_TO_MODE[sync.config.mode]) {
-          state.selectedMode = ENUM_TO_MODE[sync.config.mode];
-        }
+        state.selectedMode = '1v1 DUEL';
         state.zoneRadius = Math.round(sync.config?.initialZoneRadiusM || state.zoneRadius);
         state.lootOn = sync.config?.lootEnabled ?? state.lootOn;
         state.startHp = sync.config?.startingHp || state.startHp;
@@ -343,23 +313,18 @@
             id: p.id,
             name: p.name,
             team: p.team === 'SOLO' ? 'ALPHA' : p.team,
-            acc: `${Math.round(p.accuracyM || 4)}m`,
+            acc: `${Math.round(p.accuracyM || 3)}m`,
             self: p.id === selfId,
             hp: p.hp,
             armor: p.armor,
             kills: p.kills,
             damageDealt: p.damageDealt,
-            status: p.status,
-            azimuthDeg: p.azimuthDeg || 0
+            weaponId: p.weaponId || 'AK-47',
+            status: p.status
           }));
         }
 
         if (me) {
-          // Play incoming damage sound if HP or Armor dropped
-          if (state.matchActive && (me.hp < state.hp || me.armor < state.armor)) {
-            playIncomingDamageSound();
-          }
-
           state.hp = me.hp;
           state.armor = me.armor;
           state.kills = me.kills;
@@ -368,7 +333,7 @@
           state.weapon = WEAPONS[me.weaponId] ? me.weaponId : 'AK-47';
           state.ability = ENUM_TO_ABILITY[me.ability] || state.ability;
 
-          // Strictly populate ONLY real connected opponent(s)
+          // Populate 1v1 opponent with exact GPS / relative coordinates & heading
           radarTargets.length = 0;
           const R = 6371000;
           const dLatRad = Math.PI / 180;
@@ -378,39 +343,28 @@
             if (other.id === me.id || other.status === 'DEAD') return;
             let dx = 0;
             let dy = 6;
-            let isCloseRange = true;
-
             if (me.lat !== 0 && other.lat !== 0) {
               const gpsDx = (other.lng - me.lng) * dLatRad * R * cosLat;
               const gpsDy = (other.lat - me.lat) * dLatRad * R;
-              const dist = Math.hypot(gpsDx, gpsDy);
-              if (dist >= 5.0) {
+              if (Math.hypot(gpsDx, gpsDy) >= 1.5) {
                 dx = gpsDx;
                 dy = gpsDy;
-                isCloseRange = false;
               }
-            }
-
-            if (isCloseRange) {
-              // Place opponent's Virtual Hit Circle opposite to their facing direction (6m away)
+            } else {
               const oppRad = (((other.azimuthDeg || 180) + 180) % 360) * Math.PI / 180;
               dx = Math.sin(oppRad) * 6.0;
               dy = Math.cos(oppRad) * 6.0;
             }
-
             radarTargets.push({
               id: other.id,
               name: other.name,
-              team: other.team === me.team ? 'ALPHA' : 'BRAVO',
+              team: 'BRAVO',
               x: dx,
               y: dy,
-              vx: 0,
-              vy: 0,
               hp: other.hp,
               armor: other.armor,
-              acc: other.accuracyM || 3.5,
-              azimuthDeg: other.azimuthDeg || 180,
-              isCloseRange
+              azimuthDeg: other.azimuthDeg || 0,
+              acc: other.accuracyM || 3.5
             });
           });
 
@@ -427,12 +381,13 @@
         } else if (sync.phase === 'COUNTDOWN' && state.page !== 8) {
           goPage(8);
         } else if (sync.phase === 'IN_MATCH') {
-          state.matchActive = true;
           if (state.page === 7 || state.page === 8) {
             goPage(10);
+          } else if (state.page === 10 || state.page === 9) {
+            updateMatchHudInPlace();
+            return;
           }
         } else if (sync.phase === 'RESULT' && state.page !== 14) {
-          state.matchActive = false;
           goPage(14);
         }
 
@@ -460,7 +415,7 @@
             renderCurrentPage();
           }
         } else if (st.startsWith('CONNECTED:')) {
-          state.joinStatusText = 'Connected! Entering Lobby...';
+          state.joinStatusText = 'Connected! Entering 1v1 Lobby...';
           state.joinStatusError = false;
           goPage(7);
         }
@@ -468,142 +423,37 @@
     }, 300);
 
     // =========================================================================
-    // 1. WEAPON CATALOG + REAL GUN SVG SILHOUETTES
+    // 1. DATA & STATE (1v1 DUEL FOCUSED)
     // =========================================================================
     const PAGES = [
-      { num: 1,  title: 'Name & Safety',       caption: 'Enter your name & accept outdoor safety gate.' },
-      { num: 2,  title: 'Home Hub',            caption: 'Operator badge & navigation pills.' },
-      { num: 3,  title: 'Select Game Mode',    caption: '1v1, 2v2, Elimination, DM, BR & Custom.' },
-      { num: 4,  title: 'Custom & Arena Setup',caption: 'Custom code, virtual circle size & HP.' },
-      { num: 5,  title: 'Join Friends',        caption: 'Enter Room Code — zero IP required.' },
-      { num: 6,  title: 'Compass Calibration', caption: 'Figure-8 tilt animation with live compass.' },
-      { num: 7,  title: 'Match Lobby',         caption: 'Live 1v1 or Squad lobby.' },
-      { num: 8,  title: 'Countdown (3-2-1-GO)',caption: 'Sync timer before match starts.' },
-      { num: 9,  title: 'Gun Simulator Trigger',caption: 'Full-screen realistic gun trigger & muzzle flash.' },
-      { num: 10, title: 'Tactical Radar HUD',  caption: 'Live 360° radar + Virtual Hit Circle + Gun HUD.' },
-      { num: 11, title: 'Arsenal & Ability',   caption: '5 real guns with visuals + 4 abilities.' },
-      { num: 12, title: 'Knocked / Revive',    caption: 'Bleed-out timer & teammate revive.' },
-      { num: 13, title: 'Spectator View',      caption: 'Live spectator radar feed.' },
-      { num: 14, title: 'Match Result & XP',   caption: 'Victory/Defeat summary & scoreboard.' }
+      { num: 1,  title: 'Name & Safety',       caption: 'Enter your callsign & accept outdoor safety.' },
+      { num: 2,  title: '1v1 Duel Hub',        caption: 'Host 1v1, Join Friend, or 1v1 Bot Practice.' },
+      { num: 3,  title: '1v1 Arena Preset',    caption: 'Select 1v1 Duel rules & hit circle size.' },
+      { num: 4,  title: '1v1 Room Setup',      caption: 'Custom 1v1 room code, circle radius & HP.' },
+      { num: 5,  title: 'Join 1v1 Friend',     caption: 'Enter Room Code — zero IP required.' },
+      { num: 6,  title: 'Compass Calibration', caption: 'Figure-8 tilt calibration with live azimuth.' },
+      { num: 7,  title: '1v1 Match Lobby',     caption: 'Alpha vs Bravo 1v1 head-to-head lobby.' },
+      { num: 8,  title: 'Countdown (3-2-1-GO)',caption: 'Sync timer before 1v1 duel starts.' },
+      { num: 9,  title: 'Remote Gun Mode',     caption: 'Dimmed OLED fast trigger screen.' },
+      { num: 10, title: '1v1 Tactical Radar',  caption: 'Auto-scaling 1v1 map + Virtual Hit Circle.' },
+      { num: 11, title: 'Loadout & Ability',   caption: '5 weapons + 4 tactical abilities.' },
+      { num: 12, title: 'Knocked / Revive',    caption: 'Bleed-out timer.' },
+      { num: 13, title: 'Spectator View',      caption: 'Live opponent view.' },
+      { num: 14, title: '1v1 Match Result',    caption: '1v1 Victory/Defeat & damage stats.' }
     ];
 
     const WEAPONS = {
-      'AK-47': { name: 'AK-47', tag: 'ASSAULT RIFLE', mode: 'AUTO',   dmg: 25, mag: 30, spare: 120, rangeM: 65,  rWeapon: 5.5, speed: 90,  dmgPct: 62, rngPct: 60, spdPct: 60, color: '#FF9F1C' },
-      'AWM':   { name: 'AWM',   tag: 'SNIPER RIFLE',  mode: 'SINGLE', dmg: 90, mag: 5,  spare: 20,  rangeM: 120, rWeapon: 4.0, speed: 160, dmgPct: 98, rngPct: 100,spdPct: 100,color: '#38BDF8' },
-      'M4A1':  { name: 'M4A1',  tag: 'TACTICAL CARBINE',mode:'AUTO',  dmg: 22, mag: 30, spare: 120, rangeM: 70,  rWeapon: 5.5, speed: 95,  dmgPct: 54, rngPct: 68, spdPct: 68, color: '#10B981' },
-      'MP40':  { name: 'MP40',  tag: 'RAPID SMG',     mode: 'AUTO',   dmg: 18, mag: 32, spare: 128, rangeM: 45,  rWeapon: 6.5, speed: 80,  dmgPct: 45, rngPct: 42, spdPct: 55, color: '#A855F7' },
-      'M1887': { name: 'M1887', tag: 'DOUBLE SHOTGUN',mode: 'SINGLE', dmg: 85, mag: 2,  spare: 16,  rangeM: 25,  rWeapon: 8.5, speed: 65,  dmgPct: 95, rngPct: 25, spdPct: 40, color: '#F43F5E' }
+      'AK-47': { name: 'AK-47', mode: 'AUTO',   dmg: 25, mag: 30, spare: 120, rangeM: 70,  rWeapon: 5.0, speed: 95,  dmgPct: 62, rngPct: 60, spdPct: 60 },
+      'AWM':   { name: 'AWM',   mode: 'SINGLE', dmg: 90, mag: 5,  spare: 20,  rangeM: 130, rWeapon: 3.8, speed: 165, dmgPct: 98, rngPct: 100,spdPct: 100},
+      'M4A1':  { name: 'M4A1',  mode: 'AUTO',   dmg: 22, mag: 30, spare: 120, rangeM: 75,  rWeapon: 5.2, speed: 100, dmgPct: 54, rngPct: 68, spdPct: 68 },
+      'MP40':  { name: 'MP40',  mode: 'AUTO',   dmg: 18, mag: 32, spare: 128, rangeM: 45,  rWeapon: 6.2, speed: 85,  dmgPct: 45, rngPct: 42, spdPct: 55 },
+      'M1887': { name: 'M1887', mode: 'SINGLE', dmg: 85, mag: 2,  spare: 16,  rangeM: 25,  rWeapon: 8.0, speed: 70,  dmgPct: 95, rngPct: 25, spdPct: 40 }
     };
-
-    function getGunSVG(weaponKey, firing = false) {
-      const w = WEAPONS[weaponKey] || WEAPONS['AK-47'];
-      const flash = firing ? `
-        <polygon points="248,38 282,22 268,38 292,42 268,48 280,62 248,46" fill="#FF9F1C" opacity="0.95"/>
-        <polygon points="248,40 272,33 264,42 274,51 248,45" fill="#FFFFFF"/>
-      ` : '';
-
-      if (weaponKey === 'AWM') {
-        return `
-          <svg viewBox="0 0 300 90" class="w-full h-24 drop-shadow-[0_8px_16px_rgba(0,0,0,0.8)]">
-            ${flash}
-            <!-- Barrel + Suppressor -->
-            <rect x="175" y="38" width="75" height="6" rx="2" fill="#94A3B8"/>
-            <rect x="225" y="36" width="26" height="10" rx="2" fill="#334155"/>
-            <!-- Sniper Scope -->
-            <rect x="92" y="18" width="56" height="10" rx="4" fill="#1E293B" stroke="#38BDF8" stroke-width="1.5"/>
-            <rect x="86" y="16" width="10" height="14" rx="2" fill="#475569"/>
-            <rect x="144" y="16" width="10" height="14" rx="2" fill="#475569"/>
-            <rect x="104" y="28" width="6" height="7" fill="#64748B"/>
-            <rect x="132" y="28" width="6" height="7" fill="#64748B"/>
-            <!-- Receiver & Olive Chassis -->
-            <path d="M25,42 L75,35 L178,35 L182,48 L130,52 L118,68 L104,68 L108,52 L72,54 L28,68 L18,65 Z" fill="#15803D" stroke="#22C55E" stroke-width="1"/>
-            <rect x="122" y="50" width="18" height="16" rx="2" fill="#1E293B"/>
-            <!-- Bipod -->
-            <line x1="190" y1="44" x2="205" y2="72" stroke="#64748B" stroke-width="3" stroke-linecap="round"/>
-          </svg>
-        `;
-      }
-      if (weaponKey === 'M1887') {
-        return `
-          <svg viewBox="0 0 300 90" class="w-full h-24 drop-shadow-[0_8px_16px_rgba(0,0,0,0.8)]">
-            ${flash}
-            <!-- Double Barrel -->
-            <rect x="105" y="34" width="142" height="7" rx="2" fill="#94A3B8"/>
-            <rect x="105" y="42" width="142" height="6" rx="2" fill="#475569"/>
-            <!-- Wood Forend -->
-            <rect x="132" y="47" width="56" height="10" rx="4" fill="#92400E"/>
-            <!-- Receiver & Lever Loop -->
-            <rect x="76" y="34" width="34" height="18" rx="3" fill="#1E293B" stroke="#F43F5E" stroke-width="1.2"/>
-            <ellipse cx="82" cy="60" rx="14" ry="8" fill="none" stroke="#94A3B8" stroke-width="2.5"/>
-            <!-- Wood Stock -->
-            <path d="M20,56 L78,38 L78,52 L26,72 Z" fill="#B45309"/>
-          </svg>
-        `;
-      }
-      if (weaponKey === 'MP40') {
-        return `
-          <svg viewBox="0 0 300 90" class="w-full h-24 drop-shadow-[0_8px_16px_rgba(0,0,0,0.8)]">
-            ${flash}
-            <!-- Barrel -->
-            <rect x="180" y="37" width="66" height="6" rx="2" fill="#94A3B8"/>
-            <!-- Upper Receiver -->
-            <rect x="75" y="33" width="108" height="15" rx="3" fill="#1E293B" stroke="#A855F7" stroke-width="1.2"/>
-            <!-- Vertical Stick Mag -->
-            <rect x="148" y="48" width="12" height="34" rx="2" fill="#334155"/>
-            <!-- Grip -->
-            <path d="M90,48 L104,48 L96,74 L82,74 Z" fill="#475569"/>
-            <!-- Folding Wire Stock -->
-            <line x1="26" y1="40" x2="75" y2="38" stroke="#94A3B8" stroke-width="3"/>
-            <line x1="26" y1="40" x2="26" y2="58" stroke="#94A3B8" stroke-width="3"/>
-          </svg>
-        `;
-      }
-      if (weaponKey === 'M4A1') {
-        return `
-          <svg viewBox="0 0 300 90" class="w-full h-24 drop-shadow-[0_8px_16px_rgba(0,0,0,0.8)]">
-            ${flash}
-            <!-- Barrel & Suppressor -->
-            <rect x="195" y="38" width="52" height="6" rx="2" fill="#94A3B8"/>
-            <!-- Quad Rail Handguard -->
-            <rect x="140" y="33" width="56" height="15" rx="2" fill="#1E293B" stroke="#10B981" stroke-width="1"/>
-            <!-- Holo Sight -->
-            <rect x="102" y="22" width="24" height="10" rx="2" fill="#0F172A" stroke="#38BDF8" stroke-width="1.3"/>
-            <!-- Receiver -->
-            <rect x="75" y="34" width="65" height="16" rx="2" fill="#334155"/>
-            <!-- Stanag Mag -->
-            <path d="M126,50 L142,50 L146,74 L130,74 Z" fill="#475569"/>
-            <!-- Pistol Grip -->
-            <path d="M88,50 L102,50 L94,74 L80,74 Z" fill="#1E293B"/>
-            <!-- Tactical Stock -->
-            <path d="M22,36 L75,36 L75,48 L36,64 L22,64 Z" fill="#1E293B"/>
-          </svg>
-        `;
-      }
-      // Default AK-47
-      return `
-        <svg viewBox="0 0 300 90" class="w-full h-24 drop-shadow-[0_8px_16px_rgba(0,0,0,0.8)]">
-          ${flash}
-          <!-- Barrel & Gas Tube -->
-          <rect x="190" y="38" width="56" height="6" rx="2" fill="#94A3B8"/>
-          <rect x="148" y="32" width="48" height="5" rx="2" fill="#64748B"/>
-          <!-- Wood Handguard -->
-          <rect x="145" y="37" width="46" height="11" rx="3" fill="#B45309"/>
-          <!-- Metal Receiver -->
-          <rect x="76" y="34" width="70" height="16" rx="2" fill="#1E293B" stroke="#FF9F1C" stroke-width="1.2"/>
-          <!-- Curved Banana Magazine -->
-          <path d="M126,50 L142,50 C145,62 150,72 156,78 L140,81 C133,73 128,62 126,50 Z" fill="#D97706"/>
-          <!-- Pistol Grip -->
-          <path d="M88,50 L102,50 L94,74 L80,74 Z" fill="#78350F"/>
-          <!-- Wood Buttstock -->
-          <path d="M20,46 L76,36 L76,50 L24,68 Z" fill="#B45309"/>
-        </svg>
-      `;
-    }
 
     const ABILITIES = [
       { name: 'Medic Aura',     desc: '+40 HP instant heal',  color: '#10B981' },
       { name: 'Kinetic Shield', desc: '+35 Armor boost',      color: '#38BDF8' },
-      { name: 'EMP Jammer',     desc: 'Jam enemies 15m (4s)', color: '#F43F5E' },
+      { name: 'EMP Jammer',     desc: 'Jam enemy 15m (4s)',   color: '#F43F5E' },
       { name: 'Radar Pulse',    desc: 'Audio proximity beep', color: '#FF9F1C' }
     ];
 
@@ -611,15 +461,14 @@
       page: 1,
       selfPlayerId: null,
       localIp: '192.168.43.1',
-      matchActive: false,
       audioOn: true,
       voiceOn: true,
       playerName: savedName,
       nameError: false,
       selectedMode: '1v1 DUEL',
       difficulty: 'NORMAL',
-      zoneRadius: 120,
-      lootOn: true,
+      zoneRadius: 100,
+      lootOn: false,
       startHp: 100,
       customCodeInput: '',
       joinCodeInput: '',
@@ -628,10 +477,9 @@
       showIpInput: false,
       hostIp: '',
       roomCode: '4829',
-      lobbyToast: null,
       killFeed: [],
       players: [
-        { id: 'p1', name: savedName || 'You', team: 'ALPHA', acc: '3m', self: true, kills: 0, damageDealt: 0 }
+        { id: 'p1', name: savedName || 'You', team: 'ALPHA', acc: '3m', self: true, kills: 0, damageDealt: 0, weaponId: 'AK-47' }
       ],
       countdownVal: 3,
       weapon: 'AK-47',
@@ -645,20 +493,19 @@
       pitch: 60,
       adsActive: false,
       reloading: false,
-      isFiringFlash: false,
       hitFeedback: null,
       bleedSec: 28,
       spectateIndex: 0
     };
 
     const radarTargets = IS_NATIVE ? [] : [
-      { id: 'r1', name: 'Opponent', team: 'BRAVO', x: 0, y: 12, vx: 0.3, vy: 0.0, hp: 100, armor: 50, acc: 3.5, azimuthDeg: 180, isCloseRange: false }
+      { id: 'r1', name: 'Opponent', team: 'BRAVO', x: 0, y: 12, hp: 100, armor: 50, azimuthDeg: 180, acc: 3.5 }
     ];
 
-    const activeProjectiles = [];
+    const activeTracers = [];
 
     // =========================================================================
-    // 2. GUN SIMULATOR AUDIO + FREE FIRE HIT & KILL SOUNDS
+    // 2. AUDIO & VOICE CALLOUTS
     // =========================================================================
     let actx = null;
     function getAudioCtx() {
@@ -674,167 +521,46 @@
 
     document.addEventListener('pointerdown', () => { getAudioCtx(); }, { passive: true });
 
-    // Realistic Multi-Layer Gun Simulator Sound
-    function playGunSimulatorSound(weaponName) {
+    function playGunBlast() {
       if (!state.audioOn) return;
       const ctx = getAudioCtx();
       if (!ctx) return;
       try {
         const now = ctx.currentTime;
-        const isSniper = weaponName === 'AWM';
-        const isShotgun = weaponName === 'M1887';
-        const isSmg = weaponName === 'MP40';
-        const dur = isSniper ? 0.42 : (isShotgun ? 0.35 : 0.18);
-
-        // Layer 1: High-pressure gunpowder crack (filtered white noise)
-        const bufLen = Math.floor(ctx.sampleRate * dur);
+        const bufLen = Math.floor(ctx.sampleRate * 0.14);
         const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
         const ch = buf.getChannelData(0);
         for (let i = 0; i < bufLen; i++) {
-          const env = Math.exp(-i / (ctx.sampleRate * (isSniper ? 0.09 : 0.035)));
-          ch[i] = (Math.random() * 2 - 1) * env;
+          ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.032));
         }
         const noise = ctx.createBufferSource();
         noise.buffer = buf;
 
         const filter = ctx.createBiquadFilter();
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(isSniper ? 3200 : (isSmg ? 4200 : 2600), now);
-        filter.frequency.exponentialRampToValueAtTime(280, now + dur);
+        filter.frequency.setValueAtTime(2400, now);
+        filter.frequency.exponentialRampToValueAtTime(320, now + 0.14);
 
         const nGain = ctx.createGain();
-        nGain.gain.setValueAtTime(1.0, now);
-        nGain.gain.exponentialRampToValueAtTime(0.01, now + dur);
+        nGain.gain.setValueAtTime(0.95, now);
+        nGain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
 
         noise.connect(filter);
         filter.connect(nGain);
         nGain.connect(ctx.destination);
         noise.start(now);
 
-        // Layer 2: Heavy chest-punch recoil thump
         const osc = ctx.createOscillator();
         const oGain = ctx.createGain();
         osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(isSniper ? 130 : (isShotgun ? 110 : 175), now);
-        osc.frequency.exponentialRampToValueAtTime(28, now + 0.13);
-        oGain.gain.setValueAtTime(0.95, now);
-        oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(32, now + 0.11);
+        oGain.gain.setValueAtTime(0.85, now);
+        oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
         osc.connect(oGain);
         oGain.connect(ctx.destination);
         osc.start(now);
-        osc.stop(now + 0.14);
-
-        // Layer 3: Metallic bolt / shell clink
-        const bolt = ctx.createOscillator();
-        const bGain = ctx.createGain();
-        bolt.type = 'square';
-        bolt.frequency.setValueAtTime(isSmg ? 2800 : 2100, now + 0.04);
-        bolt.frequency.exponentialRampToValueAtTime(900, now + 0.09);
-        bGain.gain.setValueAtTime(0.22, now + 0.04);
-        bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
-        bolt.connect(bGain);
-        bGain.connect(ctx.destination);
-        bolt.start(now + 0.04);
-        bolt.stop(now + 0.1);
-      } catch (e) {}
-    }
-
-    // Free Fire Style Body Hitmarker Sound (Sharp Double-Tick + Thud)
-    function playFreeFireHitSound() {
-      if (!state.audioOn) return;
-      const ctx = getAudioCtx();
-      if (!ctx) return;
-      try {
-        const now = ctx.currentTime;
-        // Crisp hitmarker tick 1
-        const o1 = ctx.createOscillator();
-        const g1 = ctx.createGain();
-        o1.type = 'triangle';
-        o1.frequency.setValueAtTime(1850, now);
-        o1.frequency.exponentialRampToValueAtTime(920, now + 0.045);
-        g1.gain.setValueAtTime(0.75, now);
-        g1.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-        o1.connect(g1);
-        g1.connect(ctx.destination);
-        o1.start(now);
-        o1.stop(now + 0.05);
-
-        // Second harmonic snap
-        const o2 = ctx.createOscillator();
-        const g2 = ctx.createGain();
-        o2.type = 'sine';
-        o2.frequency.setValueAtTime(2600, now + 0.03);
-        g2.gain.setValueAtTime(0.55, now + 0.03);
-        g2.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-        o2.connect(g2);
-        g2.connect(ctx.destination);
-        o2.start(now + 0.03);
-        o2.stop(now + 0.09);
-      } catch (e) {}
-    }
-
-    // Free Fire Style Kill / Elimination Chime (3-Note Rising Victory Ding)
-    function playFreeFireKillSound() {
-      if (!state.audioOn) return;
-      const ctx = getAudioCtx();
-      if (!ctx) return;
-      try {
-        const now = ctx.currentTime;
-        const notes = [880, 1174.66, 1567.98]; // A5 -> D6 -> G6
-        notes.forEach((freq, idx) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'triangle';
-          const t0 = now + idx * 0.075;
-          osc.frequency.setValueAtTime(freq, t0);
-          gain.gain.setValueAtTime(0.65, t0);
-          gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.28);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(t0);
-          osc.stop(t0 + 0.29);
-        });
-      } catch (e) {}
-    }
-
-    function playIncomingDamageSound() {
-      if (!state.audioOn) return;
-      const ctx = getAudioCtx();
-      if (!ctx) return;
-      try {
-        const now = ctx.currentTime;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(160, now);
-        osc.frequency.exponentialRampToValueAtTime(48, now + 0.18);
-        gain.gain.setValueAtTime(0.8, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.2);
-      } catch (e) {}
-    }
-
-    function playReloadSound() {
-      if (!state.audioOn) return;
-      const ctx = getAudioCtx();
-      if (!ctx) return;
-      try {
-        const now = ctx.currentTime;
-        [520, 780].forEach((f, i) => {
-          const o = ctx.createOscillator();
-          const g = ctx.createGain();
-          o.type = 'square';
-          o.frequency.setValueAtTime(f, now + i * 0.16);
-          g.gain.setValueAtTime(0.25, now + i * 0.16);
-          g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.16 + 0.07);
-          o.connect(g);
-          g.connect(ctx.destination);
-          o.start(now + i * 0.16);
-          o.stop(now + i * 0.16 + 0.08);
-        });
+        osc.stop(now + 0.12);
       } catch (e) {}
     }
 
@@ -881,43 +607,71 @@
     }
 
     // =========================================================================
-    // 3. VIRTUAL CIRCLE HIT CHECK (360° + FACE-TO-FACE + GPS)
+    // 3. 1v1 VIRTUAL CIRCLE HIT CHECK & FAST IN-PLACE HUD SYNC
     // =========================================================================
     function signedAngleDiff(a, b) {
       return ((a - b + 540) % 360) - 180;
     }
 
     function getDiffMultiplier() {
-      if (state.difficulty === 'EASY') return 1.8;
+      if (state.difficulty === 'EASY') return 1.65;
       if (state.difficulty === 'HARD') return 0.75;
-      return 1.25;
+      return 1.15;
     }
 
     function computeHitCircle(thetaDeg, weapon, target) {
-      const stanceFactor = state.adsActive ? 0.8 : 1.0;
-      const R = Math.max(3.5, Math.min(15.0, weapon.rWeapon * getDiffMultiplier() * stanceFactor + 0.35 * (3.5 + (target.acc || 3.5))));
-      const maxRange = state.adsActive ? weapon.rangeM * 1.2 : weapon.rangeM;
-
-      if (target.isCloseRange) {
-        const expectedFaceAz = ((target.azimuthDeg || 180) + 180) % 360;
-        const faceErr = Math.abs(signedAngleDiff(expectedFaceAz, thetaDeg));
-        const missM = 4.0 * Math.sin(Math.min(90, faceErr) * Math.PI / 180);
-        return {
-          hit: faceErr <= 38.0,
-          missMeters: missM,
-          radius: R,
-          distance: 4.0
-        };
-      }
+      const stanceFactor = state.adsActive ? 0.78 : 1.0;
+      const R = Math.max(4.5, Math.min(15.0, weapon.rWeapon * getDiffMultiplier() * stanceFactor + 0.30 * (3.5 + (target.acc || 3.5))));
+      const maxRange = state.adsActive ? weapon.rangeM * 1.25 : weapon.rangeM;
 
       const d = Math.hypot(target.x, target.y);
+      const effD = d < 4.0 ? 4.0 : d;
       const bearing = ((Math.atan2(target.x, target.y) * 180 / Math.PI) + 360) % 360;
       const err = Math.abs(signedAngleDiff(bearing, thetaDeg));
 
-      if (err >= 90) return { hit: false, missMeters: d, radius: R, distance: d };
-      const missMeters = d * Math.sin(err * Math.PI / 180);
-      const hit = d <= maxRange && missMeters <= R;
-      return { hit, missMeters, radius: R, distance: d };
+      if (effD <= 8.0 && err <= 65.0) {
+        return { hit: true, missMeters: effD * Math.sin(err * Math.PI / 180), radius: R, distance: effD, bearing: Math.round(bearing) };
+      }
+
+      if (err >= 90) return { hit: false, missMeters: effD, radius: R, distance: effD, bearing: Math.round(bearing) };
+      const missMeters = effD * Math.sin(err * Math.PI / 180);
+      const hit = effD <= maxRange && missMeters <= R;
+      return { hit, missMeters, radius: R, distance: effD, bearing: Math.round(bearing) };
+    }
+
+    function updateMatchHudInPlace() {
+      const w = WEAPONS[state.weapon] || WEAPONS['AK-47'];
+      const killsEl = document.getElementById('hudKillsVal');
+      if (killsEl) killsEl.textContent = `KILLS: ${state.kills}`;
+
+      const ammoEl = document.getElementById('hudAmmoVal');
+      if (ammoEl) ammoEl.textContent = state.reloading ? 'RELOAD...' : `${w.name} • ${state.mag}/${state.spare}`;
+
+      const hpEl = document.getElementById('hudHpVal');
+      if (hpEl) hpEl.textContent = `${state.hp} HP • ${state.armor} ARM`;
+
+      const opp = radarTargets[0];
+      const oppBar = document.getElementById('hudOppStatus');
+      if (oppBar) {
+        if (opp) {
+          const dist = Math.round(Math.hypot(opp.x, opp.y));
+          oppBar.textContent = `VS ${opp.name.toUpperCase()}: ${opp.hp} HP • ${dist}m`;
+        } else {
+          oppBar.textContent = `WAITING FOR 1v1 OPPONENT...`;
+        }
+      }
+
+      const toastEl = document.getElementById('hudToastPill');
+      if (toastEl) {
+        const toastActive = state.hitFeedback && (Date.now() - state.hitFeedback.ts < 2000);
+        if (toastActive) {
+          toastEl.className = `px-3 py-0.5 rounded-full mono text-[10px] font-bold ${state.hitFeedback.hit ? 'bg-[#10B981]/20 text-[#10B981]' : 'bg-[#F43F5E]/20 text-[#F43F5E]'}`;
+          toastEl.textContent = state.hitFeedback.text;
+        } else {
+          toastEl.className = 'mono text-[10px] text-slate-400';
+          toastEl.textContent = 'AIM TOP EDGE (+Y) AT TARGET CIRCLE';
+        }
+      }
     }
 
     // =========================================================================
@@ -932,34 +686,34 @@
           return `
             <div class="w-full h-full p-6 flex flex-col justify-between">
               <div class="flex items-center justify-between mono text-[10px] text-slate-500">
-                <span>TAG ZONE OS</span>
+                <span>TAG ZONE • 1v1 DUEL</span>
                 <span>01 / 14</span>
               </div>
 
               <div class="space-y-4 my-auto">
                 <div class="card-surface rounded-3xl p-5 space-y-3 border border-[#FF9F1C]/40">
-                  <span class="mono text-[10px] font-bold tracking-widest text-[#FF9F1C] uppercase">STEP 1 • APKA NAME DALO</span>
+                  <span class="mono text-[10px] font-bold tracking-widest text-[#FF9F1C] uppercase">APKA NAME DALO</span>
                   <h2 class="text-lg font-extrabold text-white">Enter Your Callsign</h2>
-                  <input id="entryNameInput" type="text" maxlength="16" value="${state.playerName}" placeholder="Apka Name Yahan Likho..."
+                  <input type="text" maxlength="16" value="${state.playerName}" placeholder="Apka Name Yahan Likho..."
                     ${isLive ? `oninput="updatePlayerName(this.value)"` : ''}
-                    class="w-full px-4 py-3.5 rounded-2xl bg-[#0A0C0F] border-2 ${state.nameError ? 'border-[#F43F5E]' : 'border-[#FF9F1C]'} text-base font-extrabold text-white outline-none" />
-                  ${state.nameError ? `<div class="mono text-[10px] text-[#F43F5E] font-bold">Pehle apna name dalo!</div>` : `<div class="mono text-[10px] text-slate-400">Match aur Radar par yahi name dikhega</div>`}
+                    class="w-full px-4 py-3 rounded-2xl bg-[#0A0C0F] border-2 ${state.nameError ? 'border-[#F43F5E]' : 'border-[#FF9F1C]'} text-sm font-extrabold text-white outline-none" />
+                  ${state.nameError ? `<div class="mono text-[10px] text-[#F43F5E] font-bold">Pehle apna name dalo!</div>` : ''}
                 </div>
 
                 <div class="card-surface rounded-3xl p-4 space-y-2">
                   <div class="flex items-center gap-2">
                     <span class="w-6 h-6 rounded-lg bg-[#F43F5E]/20 text-[#F43F5E] flex items-center justify-center font-extrabold text-xs">!</span>
-                    <span class="mono text-[10px] font-bold text-[#F43F5E] uppercase">Outdoor Safety Notice</span>
+                    <span class="mono text-[10px] font-bold text-[#F43F5E] uppercase">1v1 Safety Gate</span>
                   </div>
                   <p class="text-[11px] text-slate-300 leading-relaxed">
-                    Open park ya ground me khelo. <b class="text-white">Non-players ki taraf phone point mat karo.</b>
+                    Play in open fields or parks. <b class="text-white">Never point your phone at non-players.</b>
                   </p>
                 </div>
               </div>
 
               <button ${isLive ? `onclick="confirmEntryAndContinue()"` : ''}
                 class="w-full py-4 rounded-2xl bg-[#FF9F1C] hover:bg-[#FF9F1C]/90 text-[#0A0C0F] font-extrabold text-xs tracking-widest uppercase transition shadow-lg">
-                SAVE NAME & CONTINUE →
+                CONTINUE TO 1v1 HUB →
               </button>
             </div>
           `;
@@ -969,8 +723,8 @@
             <div class="w-full h-full p-6 flex flex-col justify-between">
               <div class="card-surface rounded-2xl p-3.5 flex items-center gap-3">
                 <div class="w-10 h-10 rounded-xl bg-[#FF9F1C] text-[#0A0C0F] flex flex-col items-center justify-center mono font-extrabold shrink-0">
-                  <span class="text-[8px] leading-none">LVL</span>
-                  <span class="text-sm leading-none">4</span>
+                  <span class="text-[8px] leading-none">1v1</span>
+                  <span class="text-sm leading-none">PRO</span>
                 </div>
                 <div class="flex-1 min-w-0">
                   <div class="flex justify-between items-center">
@@ -978,40 +732,42 @@
                     <button ${isLive ? `onclick="goPage(1)"` : ''} class="mono text-[10px] text-[#38BDF8] font-bold">EDIT NAME</button>
                   </div>
                   <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden mt-1.5">
-                    <div class="h-full bg-[#FF9F1C] rounded-full" style="width: 68%"></div>
+                    <div class="h-full bg-[#FF9F1C] rounded-full" style="width: 75%"></div>
                   </div>
                 </div>
               </div>
 
               <div class="my-auto text-center space-y-2">
-                <div class="mx-auto w-36">${getGunSVG(state.weapon, false)}</div>
-                <h1 class="text-3xl font-extrabold tracking-tight text-white">TAG <span class="text-[#FF9F1C]">ZONE</span></h1>
-                <p class="mono text-[10px] tracking-widest text-slate-400 uppercase">EQUIPPED: ${w.name} (${w.tag})</p>
+                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FF9F1C]/10 border border-[#FF9F1C]/30 mono text-[10px] font-bold text-[#FF9F1C]">
+                  <span>▲</span><span>ZERO-LAG 1v1 DUEL ENGINE</span>
+                </div>
+                <h1 class="text-4xl font-extrabold tracking-tight text-white">TAG <span class="text-[#FF9F1C]">ZONE</span></h1>
+                <p class="mono text-[10px] tracking-widest text-slate-400 uppercase">1v1 PRECISION GPS & SENSOR DUEL</p>
               </div>
 
               <div class="space-y-2.5">
                 <button ${isLive ? `onclick="onHostMatchClicked()"` : ''}
                   class="w-full py-3.5 px-5 rounded-full bg-[#FF9F1C] hover:bg-[#FF9F1C]/90 text-[#0A0C0F] font-extrabold text-xs tracking-wider flex items-center justify-between transition shadow-lg">
-                  <span>HOST MATCH</span>
+                  <span>HOST 1v1 DUEL</span>
                   <span>→</span>
                 </button>
 
                 <button ${isLive ? `onclick="state.joinStatusText=''; state.joinStatusError=false; playTone(540,'sine',0.06); goPage(5)"` : ''}
                   class="w-full py-3.5 px-5 rounded-full card-surface hover:border-white/20 text-[#38BDF8] font-bold text-xs tracking-wider flex items-center justify-between transition">
-                  <span>JOIN FRIENDS</span>
+                  <span>JOIN 1v1 FRIEND</span>
                   <span class="mono text-[10px] text-slate-400">ENTER CODE</span>
                 </button>
 
                 <button ${isLive ? `onclick="onStartTrainingClicked()"` : ''}
                   class="w-full py-3.5 px-5 rounded-full card-surface hover:border-white/20 text-[#10B981] font-bold text-xs tracking-wider flex items-center justify-between transition">
-                  <span>TRAINING</span>
-                  <span class="mono text-[10px] text-slate-400">TARGET BOT</span>
+                  <span>1v1 BOT PRACTICE</span>
+                  <span class="mono text-[10px] text-slate-400">TEST AIM</span>
                 </button>
 
                 <div class="grid grid-cols-2 gap-2.5 pt-1">
                   <button ${isLive ? `onclick="goPage(11)"` : ''}
-                    class="py-3 rounded-full card-surface hover:border-white/20 text-[#FF9F1C] font-bold text-[11px] tracking-wider">
-                    GUN ARSENAL
+                    class="py-3 rounded-full card-surface hover:border-white/20 text-slate-200 font-bold text-[11px] tracking-wider">
+                    LOADOUT
                   </button>
                   <button ${isLive ? `onclick="openSettingsOverlay()"` : ''}
                     class="py-3 rounded-full card-surface hover:border-white/20 text-slate-200 font-bold text-[11px] tracking-wider">
@@ -1023,36 +779,46 @@
           `;
 
         case 3:
-          const modes = [
-            { id: '1v1 DUEL',         sub: '2 Players • 1 Alpha vs 1 Bravo' },
-            { id: '2v2 SQUAD',        sub: '4 Players • Tactical Duo' },
-            { id: 'TEAM ELIMINATION', sub: 'Last squad standing' },
-            { id: 'DEATHMATCH (20)',  sub: '20 Kills • 5s Respawn' },
-            { id: 'BATTLE ROYALE',    sub: 'Shrinking safe zone + Loot' },
-            { id: 'CUSTOM RULES',     sub: 'Configure HP, radius & loot' }
-          ];
           return `
             <div class="w-full h-full p-5 flex flex-col justify-between">
               <div class="flex items-center justify-between">
                 <button ${isLive ? `onclick="goPage(2)"` : ''} class="mono text-xs text-slate-400 hover:text-white">← Back</button>
-                <span class="mono text-[11px] font-bold tracking-wider text-white">SELECT MODE</span>
+                <span class="mono text-[11px] font-bold tracking-wider text-white">1v1 DUEL PRESET</span>
                 <span class="w-8"></span>
               </div>
 
-              <div class="space-y-2 my-auto">
-                ${modes.map(m => `
-                  <button ${isLive ? `onclick="state.selectedMode='${m.id}'; pushNativeConfig(); playTone(580,'sine',0.06); goPage(4)"` : ''}
-                    class="w-full p-3.5 rounded-2xl text-left flex items-center justify-between transition ${state.selectedMode === m.id ? 'bg-[#FF9F1C]/15 border border-[#FF9F1C]' : 'card-surface hover:border-white/20'}">
-                    <div>
-                      <div class="text-xs font-extrabold ${state.selectedMode === m.id ? 'text-[#FF9F1C]' : 'text-white'}">${m.id}</div>
-                      <div class="text-[11px] text-slate-400 mt-0.5">${m.sub}</div>
-                    </div>
-                    <span class="mono text-xs ${state.selectedMode === m.id ? 'text-[#FF9F1C]' : 'text-slate-500'}">→</span>
-                  </button>
-                `).join('')}
+              <div class="space-y-3 my-auto">
+                <div class="p-4 rounded-3xl bg-[#FF9F1C]/15 border border-[#FF9F1C] space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="text-sm font-extrabold text-[#FF9F1C]">1v1 DUEL (ALPHA vs BRAVO)</span>
+                    <span class="mono text-[10px] px-2 py-0.5 rounded-full bg-[#FF9F1C] text-[#0A0C0F] font-extrabold">ACTIVE</span>
+                  </div>
+                  <p class="text-xs text-slate-300">Strict 2-player head-to-head tactical duel with 20Hz UDP+TCP zero-lag sync and auto-scaling radar.</p>
+                </div>
+
+                <div class="card-surface rounded-2xl p-4 space-y-2">
+                  <div class="mono text-[10px] text-slate-400">SELECT HIT CIRCLE PRECISION</div>
+                  ${[
+                    ['EASY',   '1.65x Wide Virtual Circle (Beginner)'],
+                    ['NORMAL', '1.15x Balanced Tactical Circle'],
+                    ['HARD',   '0.75x Pro Precision Circle']
+                  ].map(([d, desc]) => `
+                    <button ${isLive ? `onclick="state.difficulty='${d}'; pushNativeConfig(); playTone(580,'sine',0.05); renderCurrentPage()"` : ''}
+                      class="w-full p-3 rounded-xl text-left flex items-center justify-between ${state.difficulty === d ? 'bg-[#38BDF8]/15 border border-[#38BDF8]' : 'bg-[#0A0C0F] hairline'}">
+                      <div>
+                        <div class="mono text-xs font-extrabold ${state.difficulty === d ? 'text-[#38BDF8]' : 'text-white'}">${d}</div>
+                        <div class="text-[11px] text-slate-400">${desc}</div>
+                      </div>
+                      <span class="mono text-xs text-[#38BDF8]">${state.difficulty === d ? '●' : ''}</span>
+                    </button>
+                  `).join('')}
+                </div>
               </div>
 
-              <div class="mono text-center text-[10px] text-slate-500">TAP ANY MODE TO CONFIGURE</div>
+              <button ${isLive ? `onclick="goPage(4)"` : ''}
+                class="w-full py-4 rounded-2xl bg-[#FF9F1C] text-[#0A0C0F] font-extrabold text-xs tracking-widest uppercase">
+                CONFIGURE 1v1 ROOM →
+              </button>
             </div>
           `;
 
@@ -1060,43 +826,37 @@
           return `
             <div class="w-full h-full p-5 flex flex-col justify-between">
               <div class="flex items-center justify-between">
-                <button ${isLive ? `onclick="goPage(3)"` : ''} class="mono text-xs text-slate-400 hover:text-white">← Mode</button>
-                <span class="mono text-[11px] font-bold text-[#FF9F1C]">${state.selectedMode}</span>
+                <button ${isLive ? `onclick="goPage(3)"` : ''} class="mono text-xs text-slate-400 hover:text-white">← Preset</button>
+                <span class="mono text-[11px] font-bold text-[#FF9F1C]">1v1 ROOM SETUP</span>
                 <span class="w-8"></span>
               </div>
 
-              <div class="space-y-3 my-auto">
+              <div class="space-y-3.5 my-auto">
                 <div class="card-surface rounded-2xl p-3.5 space-y-2 border border-[#FF9F1C]/35">
                   <div class="flex justify-between mono text-[10px]">
-                    <span class="text-[#FF9F1C] font-bold">CUSTOM ROOM CODE (OPTIONAL)</span>
+                    <span class="text-[#FF9F1C] font-bold">CUSTOM 1v1 CODE (OPTIONAL)</span>
                     <span class="text-slate-400">4–6 CHARS</span>
                   </div>
-                  <input type="text" maxlength="6" value="${state.customCodeInput}" placeholder="e.g. 7777 or KING (Auto: ${state.roomCode})"
+                  <input type="text" maxlength="6" value="${state.customCodeInput}" placeholder="e.g. 7777 or DUEL (Auto: ${state.roomCode})"
                     ${isLive ? `oninput="state.customCodeInput=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')"` : ''}
                     class="w-full px-3.5 py-2.5 rounded-xl bg-[#0A0C0F] border border-white/15 focus:border-[#FF9F1C] mono text-sm font-extrabold tracking-widest text-white uppercase outline-none" />
                 </div>
 
                 <div class="card-surface rounded-2xl p-3.5 space-y-2">
                   <div class="flex justify-between mono text-[10px]">
-                    <span class="text-slate-400">VIRTUAL HIT CIRCLE SIZE</span>
-                    <span class="text-[#38BDF8] font-bold">${state.difficulty}</span>
+                    <span class="text-slate-400">1v1 ARENA BOUNDARY</span>
+                    <span class="text-white font-bold">${state.zoneRadius}m</span>
                   </div>
-                  <div class="grid grid-cols-3 gap-1.5">
-                    ${[['EASY','1.8x'],['NORMAL','1.25x'],['HARD','0.75x']].map(([d, mult]) => `
-                      <button ${isLive ? `onclick="state.difficulty='${d}'; pushNativeConfig(); playTone(560,'sine',0.04); renderCurrentPage()"` : ''}
-                        class="py-2 rounded-xl mono text-[10px] font-bold transition ${state.difficulty===d ? 'bg-[#38BDF8] text-[#0A0C0F]' : 'bg-[#0A0C0F] text-slate-400 hairline'}">
-                        ${d} ${mult}
-                      </button>
-                    `).join('')}
-                  </div>
+                  <input type="range" min="30" max="250" step="10" value="${state.zoneRadius}"
+                    ${isLive ? `oninput="state.zoneRadius=Number(this.value); pushNativeConfig(); renderCurrentPage()"` : ''}
+                    class="w-full accent-[#FF9F1C]" />
                 </div>
 
                 <div class="grid grid-cols-2 gap-2.5">
-                  <button ${isLive ? `onclick="state.lootOn=!state.lootOn; pushNativeConfig(); playTone(600,'sine',0.04); renderCurrentPage()"` : ''}
-                    class="card-surface rounded-2xl p-3 text-left space-y-1">
-                    <div class="mono text-[10px] text-slate-400">LOOT CRATES</div>
-                    <div class="text-xs font-extrabold ${state.lootOn ? 'text-[#10B981]' : 'text-slate-500'}">${state.lootOn ? 'ENABLED' : 'OFF'}</div>
-                  </button>
+                  <div class="card-surface rounded-2xl p-3 text-left space-y-1">
+                    <div class="mono text-[10px] text-slate-400">VIRTUAL CIRCLE</div>
+                    <div class="text-xs font-extrabold text-[#38BDF8]">${state.difficulty}</div>
+                  </div>
 
                   <button ${isLive ? `onclick="state.startHp = state.startHp===100 ? 150 : 100; state.hp=state.startHp; pushNativeConfig(); playTone(600,'sine',0.04); renderCurrentPage()"` : ''}
                     class="card-surface rounded-2xl p-3 text-left space-y-1">
@@ -1108,7 +868,7 @@
 
               <button ${isLive ? `onclick="onCreateRoomWithCustomCode()"` : ''}
                 class="w-full py-4 rounded-2xl bg-[#FF9F1C] hover:bg-[#FF9F1C]/90 text-[#0A0C0F] font-extrabold text-xs tracking-widest uppercase transition">
-                CREATE ROOM →
+                CREATE 1v1 ROOM →
               </button>
             </div>
           `;
@@ -1118,15 +878,15 @@
             <div class="w-full h-full p-5 flex flex-col justify-between">
               <div class="flex items-center justify-between">
                 <button ${isLive ? `onclick="goPage(2)"` : ''} class="mono text-xs text-slate-400 hover:text-white">← Home</button>
-                <span class="mono text-[11px] font-bold text-[#38BDF8]">JOIN AS ${displayName.toUpperCase()}</span>
+                <span class="mono text-[11px] font-bold text-[#38BDF8]">JOIN 1v1 FRIEND</span>
                 <span class="w-8"></span>
               </div>
 
               <div class="space-y-4 my-auto">
                 <div class="card-surface rounded-3xl p-5 space-y-3.5 border border-[#38BDF8]/30">
                   <div class="flex justify-between mono text-[10px]">
-                    <span class="text-slate-300 font-bold">ROOM OR CUSTOM CODE</span>
-                    <span class="text-[#10B981]">NO IP NEEDED</span>
+                    <span class="text-slate-300 font-bold">1v1 ROOM CODE</span>
+                    <span class="text-[#10B981]">AUTO-DISCOVERY</span>
                   </div>
 
                   <input id="customJoinCodeInput" type="text" maxlength="6" value="${state.joinCodeInput}" placeholder="ENTER CODE"
@@ -1135,7 +895,7 @@
 
                   <button ${isLive ? `onclick="connectWithCurrentCode()"` : ''}
                     class="w-full py-3.5 rounded-2xl bg-[#10B981] hover:bg-[#10B981]/90 text-[#0A0C0F] font-extrabold text-xs tracking-widest uppercase transition shadow-lg">
-                    CONNECT TO MATCH →
+                    CONNECT TO 1v1 →
                   </button>
 
                   ${state.joinStatusText ? `
@@ -1160,7 +920,7 @@
                 </div>
               </div>
 
-              <div class="mono text-center text-[10px] text-slate-400">AUTO-DISCOVERS HOST ON SAME WI-FI / HOTSPOT</div>
+              <div class="mono text-center text-[10px] text-slate-400">CONNECT BOTH PHONES TO SAME HOTSPOT / WI-FI</div>
             </div>
           `;
 
@@ -1177,10 +937,10 @@
                 </div>
 
                 <div class="space-y-1.5">
-                  <div class="mono text-2xl font-extrabold text-[#38BDF8]">${String(state.azimuth).padStart(3,'0')}°</div>
+                  <div id="calAzimuthVal" class="mono text-2xl font-extrabold text-[#38BDF8]">${String(state.azimuth).padStart(3,'0')}°</div>
                   <h2 class="text-base font-extrabold text-white">Tilt Phone in a Figure-8</h2>
                   <p class="text-xs text-slate-400 max-w-[230px] mx-auto leading-relaxed">
-                    Top edge (<span class="text-[#FF9F1C] font-semibold">+Y</span>) is your gun barrel in all 360° directions.
+                    Top edge (<span class="text-[#FF9F1C] font-semibold">+Y</span>) is your gun barrel across all 360°.
                   </p>
                 </div>
               </div>
@@ -1193,15 +953,14 @@
           `;
 
         case 7:
-          const is1v1 = state.selectedMode === '1v1 DUEL';
-          const alphaPlayers = state.players.filter(p => p.team === 'ALPHA');
-          const bravoPlayers = state.players.filter(p => p.team === 'BRAVO');
-          const validTeams = alphaPlayers.length > 0 && bravoPlayers.length > 0;
+          const alphaP = state.players.find(p => p.team === 'ALPHA');
+          const bravoP = state.players.find(p => p.team === 'BRAVO');
+          const ready1v1 = Boolean(alphaP && bravoP);
           return `
             <div class="w-full h-full p-5 flex flex-col justify-between">
               <div class="card-surface rounded-2xl p-3 flex items-center justify-between">
                 <div>
-                  <div class="mono text-[9px] text-slate-400">${state.selectedMode} • CODE</div>
+                  <div class="mono text-[9px] text-slate-400">1v1 DUEL • ROOM CODE</div>
                   <div class="mono text-lg font-extrabold text-[#FF9F1C] tracking-widest">${state.roomCode}</div>
                 </div>
                 <button ${isLive ? `onclick="goPage(11)"` : ''}
@@ -1211,64 +970,32 @@
               </div>
 
               <div class="my-auto space-y-3">
-                <div class="mono text-center text-[10px] text-slate-400">
-                  ${is1v1 ? '1v1 DUEL (2 PLAYERS ONLY)' : 'TAP ANY PLAYER TO SWAP TEAM'}
+                <div class="mono text-center text-[10px] text-slate-400">1v1 HEAD-TO-HEAD DUEL</div>
+
+                <div class="card-surface rounded-2xl p-4 border-l-4 border-l-[#38BDF8] flex items-center justify-between">
+                  <div>
+                    <div class="mono text-[9px] font-extrabold text-[#38BDF8]">PLAYER 1 • ALPHA</div>
+                    <div class="text-sm font-extrabold text-white mt-0.5">${alphaP ? alphaP.name : 'Waiting...'}</div>
+                    <div class="mono text-[10px] text-slate-400 mt-0.5">${alphaP ? `${alphaP.weaponId || 'AK-47'} • GPS ${alphaP.acc}` : ''}</div>
+                  </div>
+                  <span class="mono text-[10px] text-[#10B981]">● READY</span>
                 </div>
 
-                ${is1v1 ? `
-                  <div class="space-y-2.5">
-                    <div class="card-surface rounded-2xl p-3.5 border-l-4 border-l-[#38BDF8] flex items-center justify-between">
-                      <div>
-                        <div class="mono text-[9px] font-extrabold text-[#38BDF8]">PLAYER 1 • ALPHA</div>
-                        <div class="text-sm font-extrabold text-white mt-0.5">${alphaPlayers[0] ? alphaPlayers[0].name : 'Waiting...'}</div>
-                      </div>
-                      <span class="mono text-[10px] text-[#10B981]">● READY</span>
-                    </div>
+                <div class="text-center mono text-xs font-extrabold text-[#FF9F1C]">VS</div>
 
-                    <div class="text-center mono text-xs font-extrabold text-[#FF9F1C]">VS</div>
-
-                    <div class="card-surface rounded-2xl p-3.5 border-l-4 border-l-[#F43F5E] flex items-center justify-between">
-                      <div>
-                        <div class="mono text-[9px] font-extrabold text-[#F43F5E]">PLAYER 2 • BRAVO</div>
-                        <div class="text-sm font-extrabold ${bravoPlayers[0] ? 'text-white' : 'text-slate-500'} mt-0.5">${bravoPlayers[0] ? bravoPlayers[0].name : 'Waiting for friend...'}</div>
-                      </div>
-                      <span class="mono text-[10px] ${bravoPlayers[0] ? 'text-[#10B981]' : 'text-slate-500'}">${bravoPlayers[0] ? '● READY' : 'OPEN'}</span>
-                    </div>
+                <div class="card-surface rounded-2xl p-4 border-l-4 border-l-[#F43F5E] flex items-center justify-between">
+                  <div>
+                    <div class="mono text-[9px] font-extrabold text-[#F43F5E]">PLAYER 2 • BRAVO</div>
+                    <div class="text-sm font-extrabold ${bravoP ? 'text-white' : 'text-slate-500'} mt-0.5">${bravoP ? bravoP.name : 'Waiting for opponent...'}</div>
+                    <div class="mono text-[10px] text-slate-400 mt-0.5">${bravoP ? `${bravoP.weaponId || 'AK-47'} • GPS ${bravoP.acc}` : 'Share code: ' + state.roomCode}</div>
                   </div>
-                ` : `
-                  <div class="grid grid-cols-2 gap-2.5">
-                    <div class="card-surface rounded-2xl p-3 space-y-2 border-t-2 border-t-[#38BDF8]">
-                      <div class="mono text-[10px] font-extrabold text-[#38BDF8]">ALPHA (${alphaPlayers.length})</div>
-                      <div class="space-y-1.5">
-                        ${alphaPlayers.map(p => `
-                          <button ${isLive ? `onclick="swapPlayerTeam('${p.id || p.name}')"` : ''}
-                            class="w-full p-2.5 rounded-xl bg-[#0A0C0F] hairline text-left flex items-center justify-between">
-                            <span class="text-xs font-bold text-white truncate">${p.name}</span>
-                            <span class="mono text-[9px] text-[#10B981]">●</span>
-                          </button>
-                        `).join('')}
-                      </div>
-                    </div>
-
-                    <div class="card-surface rounded-2xl p-3 space-y-2 border-t-2 border-t-[#F43F5E]">
-                      <div class="mono text-[10px] font-extrabold text-[#F43F5E]">BRAVO (${bravoPlayers.length})</div>
-                      <div class="space-y-1.5">
-                        ${bravoPlayers.map(p => `
-                          <button ${isLive ? `onclick="swapPlayerTeam('${p.id || p.name}')"` : ''}
-                            class="w-full p-2.5 rounded-xl bg-[#0A0C0F] hairline text-left flex items-center justify-between">
-                            <span class="text-xs font-bold text-white truncate">${p.name}</span>
-                            <span class="mono text-[9px] text-[#10B981]">●</span>
-                          </button>
-                        `).join('')}
-                      </div>
-                    </div>
-                  </div>
-                `}
+                  <span class="mono text-[10px] ${bravoP ? 'text-[#10B981]' : 'text-slate-500'}">${bravoP ? '● READY' : 'OPEN'}</span>
+                </div>
               </div>
 
-              <button ${isLive && validTeams ? `onclick="startCountdownSequence()"` : ''}
-                class="w-full py-4 rounded-2xl ${validTeams ? 'bg-[#10B981] hover:bg-[#10B981]/90 text-[#0A0C0F]' : 'bg-slate-800 text-slate-400 cursor-not-allowed'} font-extrabold text-xs tracking-widest uppercase transition">
-                ${validTeams ? 'START MATCH →' : 'WAITING FOR OPPONENT...'}
+              <button ${isLive && ready1v1 ? `onclick="startCountdownSequence()"` : ''}
+                class="w-full py-4 rounded-2xl ${ready1v1 ? 'bg-[#10B981] hover:bg-[#10B981]/90 text-[#0A0C0F]' : 'bg-slate-800 text-slate-400 cursor-not-allowed'} font-extrabold text-xs tracking-widest uppercase transition">
+                ${ready1v1 ? 'START 1v1 DUEL →' : 'WAITING FOR 2ND PLAYER...'}
               </button>
             </div>
           `;
@@ -1285,9 +1012,9 @@
                   <span class="mono text-6xl font-extrabold text-[#FF9F1C]">${state.countdownVal}</span>
                 </div>
                 <div class="space-y-1.5">
-                  <h2 class="text-base font-extrabold text-white">Point Top Edge At Opponent</h2>
+                  <h2 class="text-base font-extrabold text-white">1v1 Duel Starting</h2>
                   <p class="text-xs text-slate-400 max-w-[230px] mx-auto">
-                    Virtual Hit Circle activates around every phone at <b class="text-white">GO</b>.
+                    Point your top edge at your opponent's <b class="text-white">Virtual Hit Circle</b>.
                   </p>
                 </div>
               </div>
@@ -1297,104 +1024,78 @@
           `;
 
         case 9:
-          const hasHit9 = state.hitFeedback && (Date.now() - state.hitFeedback.ts < 1800);
           return `
             <div ${isLive ? `onclick="fireShot()"` : ''}
-              class="w-full h-full p-5 flex flex-col justify-between bg-[#050608] cursor-pointer relative">
+              class="w-full h-full p-6 flex flex-col justify-between bg-[#050608] cursor-pointer">
               <div class="flex items-center justify-between">
-                <span class="mono text-[10px] text-slate-400">${displayName.toUpperCase()} • ${w.name}</span>
+                <span class="mono text-[10px] text-slate-500">1v1 REMOTE GUN</span>
                 <button ${isLive ? `onclick="event.stopPropagation(); goPage(10)"` : ''}
                   class="mono text-[10px] px-3 py-1 rounded-full card-surface text-[#38BDF8] font-bold">
-                  360° RADAR →
+                  1v1 RADAR →
                 </button>
               </div>
 
-              <div class="my-auto flex flex-col items-center justify-center text-center space-y-3 relative">
-                ${hasHit9 && state.hitFeedback.hit ? `
-                  <div class="dmg-pop mono text-2xl font-black ${state.hitFeedback.killed ? 'text-[#FF9F1C]' : 'text-[#F43F5E]'}">
-                    ${state.hitFeedback.killed ? 'KILL! +' + state.hitFeedback.dmg : '-' + state.hitFeedback.dmg}
-                  </div>
-                ` : '<div class="h-8"></div>'}
-
-                <div class="${state.isFiringFlash ? 'gun-kick' : ''} w-64 px-2">
-                  ${getGunSVG(state.weapon, state.isFiringFlash)}
+              <div class="my-auto flex flex-col items-center justify-center text-center space-y-4">
+                <div class="w-40 h-40 rounded-full border-2 border-[#FF9F1C]/40 bg-[#FF9F1C]/[0.04] flex flex-col items-center justify-center">
+                  <span class="mono text-xs font-extrabold tracking-widest text-[#FF9F1C]">TAP TO FIRE</span>
                 </div>
-
-                <div class="mono text-4xl font-extrabold text-white tracking-tight">
-                  ${state.reloading ? 'RELOADING...' : `${state.mag} <span class="text-base text-slate-500">/ ${state.spare}</span>`}
+                <div id="hudAmmoVal" class="mono text-3xl font-extrabold text-white tracking-tight">
+                  ${state.reloading ? 'RELOAD...' : `${w.name} • ${state.mag}/${state.spare}`}
                 </div>
-                <span class="mono text-[10px] tracking-widest text-[#FF9F1C]">TAP ANYWHERE TO FIRE</span>
               </div>
 
               <div class="grid grid-cols-2 gap-3">
-                <div class="card-surface rounded-2xl p-3 space-y-1.5">
+                <div class="card-surface rounded-2xl p-3.5 space-y-1.5">
                   <div class="flex justify-between mono text-[10px] text-[#38BDF8]"><span>ARMOR</span><span>${state.armor}</span></div>
                   <div class="w-full h-1 bg-[#0A0C0F] rounded-full overflow-hidden"><div class="h-full bg-[#38BDF8]" style="width:${(state.armor/50)*100}%"></div></div>
                   <div class="flex justify-between mono text-xs font-extrabold text-white"><span>HP</span><span class="text-[#10B981]">${state.hp}</span></div>
                   <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden"><div class="h-full bg-[#10B981]" style="width:${Math.min(100,(state.hp/state.startHp)*100)}%"></div></div>
                 </div>
                 <button ${isLive ? `onclick="event.stopPropagation(); triggerReload()"` : ''}
-                  class="card-surface rounded-2xl p-3 flex flex-col items-center justify-center mono text-xs font-extrabold text-slate-200 hover:border-white/20">
+                  class="card-surface rounded-2xl p-3.5 flex flex-col items-center justify-center mono text-xs font-extrabold text-slate-200 hover:border-white/20">
                   <span>↻ RELOAD</span>
-                  <span class="text-[9px] text-slate-400 mt-1">${w.mode} • ${w.dmg} DMG</span>
                 </button>
               </div>
             </div>
           `;
 
         case 10:
-          const toastActive = state.hitFeedback && (Date.now() - state.hitFeedback.ts < 2200);
-          const topFeed = state.killFeed.length > 0
-            ? state.killFeed[state.killFeed.length - 1]
-            : `${displayName.toUpperCase()} • AIM AT VIRTUAL CIRCLE`;
+          const toastActive = state.hitFeedback && (Date.now() - state.hitFeedback.ts < 2000);
+          const opp = radarTargets[0];
+          const oppDist = opp ? Math.round(Math.hypot(opp.x, opp.y)) : 0;
           return `
             <div class="w-full h-full p-4 flex flex-col justify-between">
               <div class="space-y-1.5">
                 <div class="card-surface rounded-2xl px-3.5 py-2 flex items-center justify-between mono text-[11px]">
                   <span class="text-[#38BDF8] font-bold truncate max-w-[95px]">${displayName}</span>
-                  <span class="text-[#FF9F1C] font-extrabold">▲ ${String(state.azimuth).padStart(3,'0')}°</span>
-                  <span class="text-white font-bold">KILLS: ${state.kills}</span>
+                  <span id="hudAzimuthVal" class="text-[#FF9F1C] font-extrabold">▲ ${String(state.azimuth).padStart(3,'0')}°</span>
+                  <span id="hudKillsVal" class="text-white font-bold">KILLS: ${state.kills}</span>
                 </div>
                 <div class="flex justify-between items-center px-1 mono text-[9px] text-slate-400">
-                  <span class="truncate max-w-[215px]">${topFeed}</span>
+                  <span id="hudOppStatus" class="truncate max-w-[215px]">${opp ? `VS ${opp.name.toUpperCase()}: ${opp.hp} HP • ${oppDist}m` : '1v1 DUEL ACTIVE'}</span>
                   <button ${isLive ? `onclick="goPage(9)"` : ''} class="text-[#FF9F1C] font-bold">GUN VIEW →</button>
                 </div>
               </div>
 
-              <!-- 360° RADAR + FLOATING DAMAGE POPUP -->
-              <div class="my-auto flex flex-col items-center justify-center relative">
-                ${toastActive && state.hitFeedback.hit ? `
-                  <div class="absolute -top-3 z-20 dmg-pop px-3 py-0.5 rounded-full bg-black/80 border ${state.hitFeedback.killed ? 'border-[#FF9F1C] text-[#FF9F1C]' : 'border-[#F43F5E] text-[#F43F5E]'} mono text-sm font-black">
-                    ${state.hitFeedback.killed ? `★ ELIMINATED ${state.hitFeedback.targetName}!` : `-${state.hitFeedback.dmg} HP`}
-                  </div>
-                ` : ''}
-
-                <div class="relative w-[245px] h-[245px] rounded-full bg-[#0F131A] hairline shadow-2xl overflow-hidden flex items-center justify-center">
+              <!-- ACCURATE AUTO-SCALING 1v1 RADAR MAP -->
+              <div class="my-auto flex flex-col items-center justify-center">
+                <div class="relative w-[252px] h-[252px] rounded-full bg-[#0F131A] hairline shadow-2xl overflow-hidden flex items-center justify-center">
                   <canvas id="${isLive ? 'gpsRadarCanvas' : ''}" class="w-full h-full block"></canvas>
                   ${!isLive ? renderPreviewRadarSVG() : ''}
                 </div>
 
                 <div class="mt-2 h-5 flex items-center justify-center">
-                  ${toastActive ? `
-                    <span class="px-3 py-0.5 rounded-full mono text-[10px] font-bold ${state.hitFeedback.hit ? 'bg-[#10B981]/15 text-[#10B981]' : 'bg-[#F43F5E]/15 text-[#F43F5E]'}">
-                      ${state.hitFeedback.text}
-                    </span>
-                  ` : `
-                    <span class="mono text-[10px] text-slate-400">POINT TOP EDGE (+Y) AT TARGET CIRCLE</span>
-                  `}
+                  <span id="hudToastPill" class="${toastActive ? `px-3 py-0.5 rounded-full mono text-[10px] font-bold ${state.hitFeedback.hit ? 'bg-[#10B981]/20 text-[#10B981]' : 'bg-[#F43F5E]/20 text-[#F43F5E]'}` : 'mono text-[10px] text-slate-400'}">
+                    ${toastActive ? state.hitFeedback.text : 'AIM TOP EDGE (+Y) AT TARGET CIRCLE'}
+                  </span>
                 </div>
               </div>
 
-              <!-- EQUIPPED GUN VISUAL + HP/AMMO + FIRE CONTROLS -->
-              <div class="space-y-2">
-                <div class="card-surface rounded-2xl px-3 py-2 flex items-center justify-between gap-2">
-                  <div class="w-24 shrink-0 ${state.isFiringFlash ? 'gun-kick' : ''}">
-                    ${getGunSVG(state.weapon, state.isFiringFlash)}
-                  </div>
-                  <div class="flex-1 text-right mono">
-                    <div class="text-xs font-extrabold text-[#FF9F1C]">${w.name} <span class="text-white">${state.mag}/${state.spare}</span></div>
-                    <div class="text-[11px] font-bold text-[#10B981] mt-0.5">${state.hp} HP <span class="text-[#38BDF8]">• ${state.armor} ARM</span></div>
-                  </div>
+              <!-- BOTTOM HP, AMMO & FIRE CONTROLS -->
+              <div class="space-y-2.5">
+                <div class="card-surface rounded-2xl px-4 py-2.5 flex items-center justify-between mono text-xs">
+                  <span id="hudHpVal" class="text-[#10B981] font-extrabold">${state.hp} HP • ${state.armor} ARM</span>
+                  <span id="hudAmmoVal" class="text-white font-bold">${state.reloading ? 'RELOAD...' : `${w.name} • ${state.mag}/${state.spare}`}</span>
                 </div>
 
                 <div class="grid grid-cols-3 gap-2 mono text-[10px] font-extrabold">
@@ -1420,11 +1121,11 @@
             <div class="w-full h-full p-5 flex flex-col justify-between">
               <div class="flex items-center justify-between">
                 <button ${isLive ? `onclick="goPage(2)"` : ''} class="mono text-xs text-slate-400 hover:text-white">← Back</button>
-                <span class="mono text-[11px] font-bold text-white">GUN ARSENAL</span>
+                <span class="mono text-[11px] font-bold text-white">1v1 LOADOUT</span>
                 <span class="w-8"></span>
               </div>
 
-              <div class="card-surface rounded-3xl p-4 space-y-3">
+              <div class="card-surface rounded-3xl p-4 space-y-3.5">
                 <div class="grid grid-cols-5 gap-1">
                   ${Object.keys(WEAPONS).map(k => `
                     <button ${isLive ? `onclick="selectGun('${k}')"` : ''}
@@ -1434,28 +1135,23 @@
                   `).join('')}
                 </div>
 
-                <!-- LIVE GUN PREVIEW + TEST FIRE -->
-                <div class="p-3 rounded-2xl bg-[#0A0C0F] hairline flex flex-col items-center">
-                  <div class="w-48 ${state.isFiringFlash ? 'gun-kick' : ''}">
-                    ${getGunSVG(state.weapon, state.isFiringFlash)}
-                  </div>
-                  <div class="w-full flex items-center justify-between mt-2">
-                    <span class="mono text-[10px] font-bold text-[#FF9F1C]">${w.tag}</span>
-                    <button ${isLive ? `onclick="playGunSimulatorSound('${w.name}'); state.isFiringFlash=true; renderCurrentPage(); setTimeout(()=>{state.isFiringFlash=false; renderCurrentPage();},120)"` : ''}
-                      class="px-2.5 py-1 rounded-lg bg-[#FF9F1C]/20 text-[#FF9F1C] mono text-[9px] font-extrabold">
-                      🔊 TEST SOUND
-                    </button>
-                  </div>
+                <div class="flex items-baseline justify-between">
+                  <span class="text-lg font-extrabold text-white">${w.name}</span>
+                  <span class="mono text-[10px] text-[#FF9F1C]">${w.mode} • ${w.dmg} DMG • ${w.rangeM}m</span>
                 </div>
 
-                <div class="space-y-1.5 mono text-[10px]">
+                <div class="space-y-2 mono text-[10px]">
                   <div>
-                    <div class="flex justify-between text-slate-400 mb-0.5"><span>DAMAGE</span><span class="text-white">${w.dmg} HP</span></div>
+                    <div class="flex justify-between text-slate-400 mb-1"><span>DAMAGE</span><span>${w.dmg} HP</span></div>
                     <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden"><div class="h-full bg-[#FF9F1C]" style="width:${w.dmgPct}%"></div></div>
                   </div>
                   <div>
-                    <div class="flex justify-between text-slate-400 mb-0.5"><span>VIRTUAL HIT CIRCLE</span><span class="text-[#10B981]">${w.rWeapon.toFixed(1)}m RADIUS</span></div>
-                    <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden"><div class="h-full bg-[#10B981]" style="width:${(w.rWeapon/8.5)*100}%"></div></div>
+                    <div class="flex justify-between text-slate-400 mb-1"><span>EFFECTIVE RANGE</span><span>${w.rangeM}m</span></div>
+                    <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden"><div class="h-full bg-[#38BDF8]" style="width:${w.rngPct}%"></div></div>
+                  </div>
+                  <div>
+                    <div class="flex justify-between text-slate-400 mb-1"><span>VIRTUAL HIT CIRCLE</span><span>${w.rWeapon.toFixed(1)}m RADIUS</span></div>
+                    <div class="w-full h-1.5 bg-[#0A0C0F] rounded-full overflow-hidden"><div class="h-full bg-[#10B981]" style="width:${(w.rWeapon/8.0)*100}%"></div></div>
                   </div>
                 </div>
               </div>
@@ -1488,28 +1184,28 @@
               </div>
               <button ${isLive ? `onpointerdown="if(IS_NATIVE) window.TagZoneNative.reviveTick(true)" onpointerup="if(IS_NATIVE) window.TagZoneNative.reviveTick(false)"` : ''}
                 class="w-full py-4 rounded-2xl bg-[#10B981] text-[#0A0C0F] font-extrabold text-xs uppercase">
-                HOLD TO REVIVE TEAMMATE
+                HOLD TO REVIVE
               </button>
             </div>
           `;
 
         case 13:
           const mates = state.players.filter(p => !p.self && p.status !== 'DEAD');
-          const curMate = mates.length > 0 ? mates[state.spectateIndex % mates.length] : { name: 'OPPONENT', team: 'BRAVO', hp: 85, armor: 40 };
+          const curMate = mates.length > 0 ? mates[0] : { name: 'OPPONENT', hp: 85, armor: 40 };
           return `
             <div class="w-full h-full p-5 flex flex-col justify-between">
               <div class="card-surface rounded-2xl px-4 py-2.5 flex items-center justify-between mono text-[10px]">
                 <span class="text-[#38BDF8] font-bold">SPECTATING: ${curMate.name.toUpperCase()}</span>
-                <span class="text-slate-400">LIVE</span>
+                <span class="text-slate-400">1v1</span>
               </div>
               <div class="my-auto flex flex-col items-center space-y-4">
                 <div class="w-48 h-48 rounded-full bg-[#0F131A] hairline flex items-center justify-center">
                   <span class="mono text-xs text-slate-400">${curMate.hp ?? 85} HP • ${curMate.armor ?? 40} ARMOR</span>
                 </div>
               </div>
-              <button ${isLive ? `onclick="state.spectateIndex++; renderCurrentPage()"` : ''}
+              <button ${isLive ? `onclick="goPage(14)"` : ''}
                 class="w-full py-3.5 rounded-2xl card-surface text-xs font-bold text-slate-200">
-                NEXT PLAYER →
+                VIEW RESULT →
               </button>
             </div>
           `;
@@ -1521,7 +1217,7 @@
           return `
             <div class="w-full h-full p-5 flex flex-col justify-between">
               <div class="text-center space-y-1 pt-1">
-                <span class="mono text-[10px] font-bold tracking-widest ${didWin ? 'text-[#10B981]' : 'text-[#F43F5E]'} uppercase">${state.selectedMode}</span>
+                <span class="mono text-[10px] font-bold tracking-widest ${didWin ? 'text-[#10B981]' : 'text-[#F43F5E]'} uppercase">1v1 DUEL RESULT</span>
                 <h2 class="text-3xl font-extrabold tracking-tight text-white">${didWin ? 'VICTORY' : 'DEFEAT'}</h2>
               </div>
 
@@ -1543,8 +1239,8 @@
               </div>
 
               <div class="grid grid-cols-2 gap-2.5">
-                <button ${isLive ? `onclick="state.matchActive=false; goPage(2)"` : ''} class="py-3.5 rounded-2xl card-surface text-xs font-bold text-slate-200">HOME</button>
-                <button ${isLive ? `onclick="state.matchActive=false; goPage(7)"` : ''} class="py-3.5 rounded-2xl bg-[#FF9F1C] text-[#0A0C0F] text-xs font-extrabold">REMATCH</button>
+                <button ${isLive ? `onclick="goPage(2)"` : ''} class="py-3.5 rounded-2xl card-surface text-xs font-bold text-slate-200">HOME</button>
+                <button ${isLive ? `onclick="goPage(7)"` : ''} class="py-3.5 rounded-2xl bg-[#FF9F1C] text-[#0A0C0F] text-xs font-extrabold">1v1 REMATCH</button>
               </div>
             </div>
           `;
@@ -1565,7 +1261,7 @@
     }
 
     // =========================================================================
-    // 5. LIVE 60FPS 360° RADAR + VIRTUAL HIT CIRCLE ENGINE
+    // 5. ACCURATE AUTO-SCALING 1v1 RADAR ENGINE (60 FPS)
     // =========================================================================
     let radarLoopId = null;
     let lastTime = performance.now();
@@ -1603,34 +1299,59 @@
       const H = rect.height;
       const cx = W / 2;
       const cy = H / 2;
-      const maxM = 30;
+
+      // Auto-scale map radius so 1v1 opponent is ALWAYS inside the radar ring
+      const opp = radarTargets[0];
+      const oppDist = opp ? Math.hypot(opp.x, opp.y) : 12;
+      const maxM = Math.max(15, Math.min(140, Math.ceil((oppDist * 1.45) / 5) * 5));
       const scale = (W * 0.44) / maxM;
 
       ctx.clearRect(0, 0, W, H);
 
-      // Range rings
-      [10, 20, 30].forEach(r => {
+      // Cardinal Compass Letters (N, E, S, W) + Range Rings
+      const rings = [Math.round(maxM * 0.33), Math.round(maxM * 0.66), maxM];
+      rings.forEach((r, idx) => {
         ctx.beginPath();
         ctx.arc(cx, cy, r * scale, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.strokeStyle = idx === 2 ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.07)';
         ctx.lineWidth = 1;
         ctx.stroke();
+
+        ctx.fillStyle = 'rgba(148,163,184,0.55)';
+        ctx.font = '700 8px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${r}m`, cx + 3, cy - r * scale + 9);
       });
+
+      // Crosshairs
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - maxM * scale);
+      ctx.lineTo(cx, cy + maxM * scale);
+      ctx.moveTo(cx - maxM * scale, cy);
+      ctx.lineTo(cx + maxM * scale, cy);
+      ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255,159,28,0.85)';
+      ctx.font = '800 9px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('N', cx, 12);
 
       // Radar Sweep
       const sweepRad = (sweepAngle - 90) * Math.PI / 180;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, W * 0.45, sweepRad - 0.35, sweepRad);
+      ctx.arc(cx, cy, W * 0.45, sweepRad - 0.32, sweepRad);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.07)';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.06)';
       ctx.fill();
 
-      // Shooter +Y Firing Cone (360° Live Compass)
+      // Shooter +Y Firing Cone & Center Aim Laser
       const w = WEAPONS[state.weapon] || WEAPONS['AK-47'];
-      const stanceFactor = state.adsActive ? 0.8 : 1.0;
-      const effR = Math.max(3.5, Math.min(15, w.rWeapon * getDiffMultiplier() * stanceFactor + 2.4));
-      const effRange = Math.min(maxM, state.adsActive ? w.rangeM * 1.2 : w.rangeM);
+      const stanceFactor = state.adsActive ? 0.78 : 1.0;
+      const effR = Math.max(4.5, Math.min(15, w.rWeapon * getDiffMultiplier() * stanceFactor + 2.1));
+      const effRange = Math.min(maxM, state.adsActive ? w.rangeM * 1.25 : w.rangeM);
       const azRad = (state.azimuth - 90) * Math.PI / 180;
       const coneHalf = Math.atan2(effR, Math.max(6, effRange));
 
@@ -1638,7 +1359,7 @@
       ctx.moveTo(cx, cy);
       ctx.arc(cx, cy, effRange * scale, azRad - coneHalf, azRad + coneHalf);
       ctx.closePath();
-      ctx.fillStyle = state.adsActive ? 'rgba(56, 189, 248, 0.24)' : 'rgba(255, 159, 28, 0.20)';
+      ctx.fillStyle = state.adsActive ? 'rgba(56, 189, 248, 0.22)' : 'rgba(255, 159, 28, 0.18)';
       ctx.fill();
 
       ctx.beginPath();
@@ -1648,52 +1369,90 @@
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Render Each Connected Player + Their Defined Virtual Hit Circle
+      // Bullet Tracer Animation
+      const now = performance.now();
+      for (let i = activeTracers.length - 1; i >= 0; i--) {
+        const tr = activeTracers[i];
+        const age = (now - tr.ts) / 220;
+        if (age >= 1) {
+          activeTracers.splice(i, 1);
+          continue;
+        }
+        const trRad = (tr.az - 90) * Math.PI / 180;
+        const distPx = Math.min(maxM, tr.dist) * scale * age;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(trRad) * distPx, cy + Math.sin(trRad) * distPx);
+        ctx.strokeStyle = tr.hit ? `rgba(16, 185, 129, ${1 - age})` : `rgba(255, 159, 28, ${1 - age})`;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+
+      // Render 1v1 Opponent + Exact Virtual Hit Circle + Bearing Guide
       radarTargets.forEach(t => {
         const tx = cx + t.x * scale;
         const ty = cy - t.y * scale;
-        const isEnemy = t.team === 'BRAVO';
-
         const check = computeHitCircle(state.azimuth, w, t);
-        const vRadiusPx = Math.max(20, check.radius * scale * 0.95);
+        const vRadiusPx = Math.max(18, check.radius * scale);
+
+        // Dashed bearing line from self to opponent
+        ctx.save();
+        ctx.setLineDash([3, 4]);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(tx, ty);
+        ctx.strokeStyle = check.hit ? 'rgba(16, 185, 129, 0.45)' : 'rgba(244, 63, 94, 0.25)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
 
         // Defined Virtual Hit Circle around opponent phone
         ctx.beginPath();
         ctx.arc(tx, ty, vRadiusPx, 0, Math.PI * 2);
-        if (isEnemy && check.hit) {
+        if (check.hit) {
           ctx.fillStyle = 'rgba(16, 185, 129, 0.26)';
           ctx.strokeStyle = '#10B981';
           ctx.lineWidth = 2.4;
         } else {
-          ctx.fillStyle = isEnemy ? 'rgba(244, 63, 94, 0.14)' : 'rgba(56, 189, 248, 0.14)';
-          ctx.strokeStyle = isEnemy ? 'rgba(244, 63, 94, 0.8)' : 'rgba(56, 189, 248, 0.8)';
+          ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+          ctx.strokeStyle = 'rgba(244, 63, 94, 0.85)';
           ctx.lineWidth = 1.6;
         }
         ctx.fill();
         ctx.stroke();
 
-        // Center Phone Dot
+        // Opponent Heading Arrow
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.rotate((t.azimuthDeg || 0) * Math.PI / 180);
         ctx.beginPath();
-        ctx.arc(tx, ty, 5.5, 0, Math.PI * 2);
-        ctx.fillStyle = isEnemy ? '#F43F5E' : '#38BDF8';
+        ctx.moveTo(0, -10);
+        ctx.lineTo(5, 5);
+        ctx.lineTo(0, 2);
+        ctx.lineTo(-5, 5);
+        ctx.closePath();
+        ctx.fillStyle = check.hit ? '#10B981' : '#F43F5E';
         ctx.fill();
+        ctx.restore();
 
-        // Player Name + HP + Lock Status
-        ctx.fillStyle = (isEnemy && check.hit) ? '#10B981' : '#F8FAFC';
-        ctx.font = '800 9px "Inter", sans-serif';
+        // Label: Name + Exact Distance + Bearing
+        ctx.fillStyle = check.hit ? '#10B981' : '#F8FAFC';
+        ctx.font = '800 9px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.fillText(
-          (isEnemy && check.hit) ? `🎯 ${t.name} [${t.hp} HP]` : `${t.name} (${t.hp} HP)`,
+          check.hit
+            ? `LOCKED • ${t.name} (${check.distance.toFixed(1)}m)`
+            : `${t.name} • ${check.distance.toFixed(1)}m (${check.bearing}°)`,
           tx,
           ty - vRadiusPx - 6
         );
       });
 
-      // Self Virtual Circle + Top-Edge (+Y) Pointer
+      // Self Center + Top-Edge (+Y) Pointer
       ctx.beginPath();
-      ctx.arc(cx, cy, 18, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(255, 159, 28, 0.5)';
-      ctx.lineWidth = 1.3;
+      ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 159, 28, 0.45)';
+      ctx.lineWidth = 1.2;
       ctx.stroke();
 
       ctx.save();
@@ -1774,8 +1533,7 @@
     function onStartTrainingClicked() {
       const name = (state.playerName || '').trim() || 'Player';
       playTone(620, 'sine', 0.06);
-      speakCallout('Training range active');
-      state.matchActive = true;
+      speakCallout('1v1 bot practice active');
       if (IS_NATIVE) {
         window.TagZoneNative.startTraining(name);
       }
@@ -1784,9 +1542,8 @@
 
     function pushNativeConfig() {
       if (!IS_NATIVE) return;
-      const enumMode = MODE_TO_ENUM[state.selectedMode] || 'DUEL_1V1';
       window.TagZoneNative.selectModeAndConfig(
-        enumMode,
+        'DUEL_1V1',
         state.difficulty,
         Number(state.zoneRadius),
         Boolean(state.lootOn),
@@ -1806,12 +1563,12 @@
       }
       playTone(660, 'sine', 0.07);
       if (IS_NATIVE) {
-        state.joinStatusText = `Searching for room ${code}...`;
+        state.joinStatusText = `Searching for 1v1 room ${code}...`;
         state.joinStatusError = false;
         renderCurrentPage();
         window.TagZoneNative.joinByCodeOnly(code, name, state.hostIp || '');
       } else {
-        speakCallout('Connected to room');
+        speakCallout('Connected to 1v1 duel');
         goPage(6);
       }
     }
@@ -1870,7 +1627,7 @@
       if (IS_NATIVE) {
         window.TagZoneNative.selectLoadout(key, ABILITY_TO_ENUM[state.ability] || 'MEDIC_AURA');
       }
-      playReloadSound();
+      playTone(680, 'triangle', 0.06);
       renderCurrentPage();
     }
 
@@ -1893,79 +1650,50 @@
       }
 
       const w = WEAPONS[state.weapon] || WEAPONS['AK-47'];
-      playGunSimulatorSound(w.name);
+      playGunBlast();
 
-      state.isFiringFlash = true;
-      setTimeout(() => {
-        state.isFiringFlash = false;
-        if (state.page === 9 || state.page === 10) renderCurrentPage();
-      }, 120);
+      const opp = radarTargets[0];
+      const check = opp ? computeHitCircle(state.azimuth, w, opp) : { hit: false, distance: w.rangeM };
+      activeTracers.push({ az: state.azimuth, dist: check.distance || w.rangeM, hit: check.hit, ts: performance.now() });
 
       if (IS_NATIVE) {
         window.TagZoneNative.fire();
       } else {
         state.mag--;
-        const enemies = radarTargets.filter(t => t.team === 'BRAVO');
-        if (enemies.length > 0) {
-          const check = computeHitCircle(state.azimuth, w, enemies[0]);
-          if (check.hit) {
-            enemies[0].hp = Math.max(0, enemies[0].hp - w.dmg);
-            const killed = enemies[0].hp === 0;
-            if (killed) {
-              state.kills++;
-              enemies[0].hp = 100;
-              playFreeFireKillSound();
-            } else {
-              playFreeFireHitSound();
-            }
-            state.hitFeedback = {
-              hit: true,
-              killed,
-              dmg: w.dmg,
-              targetName: enemies[0].name,
-              text: killed ? `ELIMINATED ${enemies[0].name}!` : `HIT -${w.dmg} HP`,
-              ts: Date.now()
-            };
-          } else {
-            state.hitFeedback = {
-              hit: false,
-              text: `MISS ${check.missMeters.toFixed(1)}m / CIRCLE ${check.radius.toFixed(1)}m`,
-              ts: Date.now()
-            };
+        if (opp && check.hit) {
+          opp.hp = Math.max(0, opp.hp - w.dmg);
+          if (opp.hp === 0) {
+            state.kills++;
+            opp.hp = 100;
           }
+          playTone(980, 'triangle', 0.08, 0.35);
+          state.hitFeedback = { hit: true, text: `HIT -${w.dmg} HP (${check.distance.toFixed(1)}m)`, ts: Date.now() };
+        } else {
+          state.hitFeedback = {
+            hit: false,
+            text: opp ? `MISS ${check.missMeters.toFixed(1)}m / CIRCLE ${check.radius.toFixed(1)}m` : 'NO TARGET IN RANGE',
+            ts: Date.now()
+          };
         }
+        updateMatchHudInPlace();
       }
-
-      renderCurrentPage();
     }
 
     function triggerReload() {
       if (state.reloading) return;
-      playReloadSound();
+      playTone(420, 'sine', 0.08);
       speakCallout('Reloading');
       if (IS_NATIVE) {
         window.TagZoneNative.reload();
         return;
       }
       state.reloading = true;
-      renderCurrentPage();
+      updateMatchHudInPlace();
       setTimeout(() => {
         state.reloading = false;
         state.mag = WEAPONS[state.weapon].mag;
-        renderCurrentPage();
+        updateMatchHudInPlace();
       }, 800);
-    }
-
-    function swapPlayerTeam(idOrName) {
-      const p = state.players.find(x => x.id === idOrName || x.name === idOrName);
-      if (!p) return;
-      const nextTeam = p.team === 'ALPHA' ? 'BRAVO' : 'ALPHA';
-      if (IS_NATIVE && p.id) {
-        window.TagZoneNative.swapTeam(p.id, nextTeam);
-      } else {
-        p.team = nextTeam;
-        renderCurrentPage();
-      }
     }
 
     function startCountdownSequence() {
@@ -1986,7 +1714,6 @@
         } else {
           clearInterval(iv);
           state.countdownVal = 3;
-          state.matchActive = true;
           goPage(10);
         }
       }, 500);
@@ -2045,7 +1772,6 @@
     }
 
     buildQuickPageList();
-    // If name is already saved, start on Home Hub (Page 2), else Page 1 (Enter Name)
     goPage(savedName.trim() ? 2 : 1);
     startRadarEngine();
   </script>
