@@ -155,8 +155,8 @@ class SoundAndHapticManager(private val context: Context) {
             WeaponType.M4A1 -> GunProfile(KEY_M4A1, 45L, 220)
             WeaponType.AWM -> GunProfile(KEY_AWM, 120L, 255)
             WeaponType.M1887 -> GunProfile(KEY_M1887, 90L, 240)
-            else -> HapticSpec(25L, 180)
             WeaponType.MP40 -> GunProfile(KEY_MP40, 30L, 180)
+            else -> GunProfile(KEY_MP40, 30L, 180)
         }
         playSound(weapon.soundKey)
         vibrateOneShot(profile.vibrationMs, profile.vibrationAmplitude)
@@ -385,5 +385,6 @@ class SoundAndHapticManager(private val context: Context) {
         const val KEY_COUNTDOWN = "countdown_beep"
     }
 }
+
 
 
