@@ -43,11 +43,11 @@ enum class WeaponType(
     val soundKey: String,
     val burstCount: Int
 ) {
-        AK47("AK-47", FireMode.AUTO, 28, 30, 3, 110L, 2100L, 65.0, 5.0, 85.0, 1.4f, 6.0f, 9.0f, "gun_ak47_shot", 1),
-    AWM("AWM / AWP", FireMode.SINGLE, 95, 5, 3, 1400L, 3000L, 120.0, 3.5, 160.0, 1.0f, 1.5f, 3.0f, "gun_awp_shot", 1),
-    M4A1("M4A4 / M4A1", FireMode.AUTO, 24, 30, 3, 95L, 1900L, 70.0, 5.0, 90.0, 1.0f, 4.5f, 10.0f, "gun_m4a4_shot", 1),
-    MP40("MP40 / MP5", FireMode.AUTO, 18, 35, 3, 75L, 1550L, 35.0, 6.0, 72.0, 1.5f, 6.5f, 8.5f, "gun_mp5_shot", 1),
-    M1887("XM1014 / M1887", FireMode.SINGLE, 92, 6, 3, 450L, 2200L, 20.0, 8.5, 55.0, 2.2f, 4.5f, 4.0f, "gun_xm1014_shot", 1),
+        AK47("AK-47", FireMode.AUTO, 25, 30, 3, 120L, 2000L, 50.0, 5.0, 80.0, 1.4f, 6.0f, 9.0f, "gun_ak47_shot", 1),
+    AWM("AWM / AWP", FireMode.SINGLE, 90, 5, 3, 1500L, 3000L, 100.0, 3.5, 150.0, 1.0f, 1.5f, 3.0f, "gun_awp_shot", 1),
+    M4A1("M4A4 / M4A1", FireMode.AUTO, 20, 35, 3, 100L, 1800L, 60.0, 5.0, 85.0, 1.0f, 4.5f, 10.0f, "gun_m4a4_shot", 1),
+    MP40("MP40 / MP5", FireMode.AUTO, 15, 40, 3, 75L, 1500L, 25.0, 6.0, 70.0, 1.6f, 7.0f, 8.0f, "gun_mp5_shot", 1),
+    M1887("XM1014 / M1887", FireMode.SINGLE, 100, 2, 3, 800L, 2200L, 15.0, 8.0, 50.0, 2.0f, 3.0f, 4.0f, "gun_xm1014_shot", 1),
     HK416("M416 (HK416)", FireMode.AUTO, 25, 30, 3, 90L, 1850L, 75.0, 4.8, 92.0, 0.95f, 4.2f, 10.5f, "gun_hk416_shot", 1),
     AUG("AUG A3", FireMode.AUTO, 26, 30, 3, 92L, 2000L, 80.0, 4.5, 95.0, 0.9f, 4.0f, 10.0f, "gun_aug_shot", 1),
     F2000("F2000", FireMode.AUTO, 23, 30, 3, 80L, 1950L, 68.0, 5.0, 88.0, 1.0f, 4.8f, 9.5f, "gun_f2000_shot", 1),
@@ -137,4 +137,5 @@ data class ModeConfig(
     /** Elimination / Deathmatch format: 1 = 1v1 duel, 2 = 2v2, 0 = custom (any team sizes). */
     val teamSize: Int = 0
 )
+
 
