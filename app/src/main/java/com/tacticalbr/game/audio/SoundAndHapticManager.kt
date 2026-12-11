@@ -1,4 +1,4 @@
-package com.tacticalbr.game.audio
+﻿package com.tacticalbr.game.audio
 
 import android.content.Context
 import android.hardware.camera2.CameraCharacteristics
@@ -384,3 +384,4 @@ class SoundAndHapticManager(private val context: Context) {
         const val KEY_COUNTDOWN = "countdown_beep"
     }
 }
+
